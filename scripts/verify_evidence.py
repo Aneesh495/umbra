@@ -36,8 +36,14 @@ def main():
         print(f"ERROR: Evidence bundle not found at {bundle_path}")
         sys.exit(1)
 
-    with open(bundle_path, 'r', encoding='utf-8') as f:
-        bundle = json.load(f)
+    try:
+        with open(bundle_path, 'r', encoding='utf-8') as f:
+            bundle = json.load(f)
+        if not isinstance(bundle, dict):
+            raise ValueError("expected a JSON object")
+    except (OSError, ValueError) as error:
+        print(f"ERROR: Cannot read evidence bundle {bundle_path}: {error}", file=sys.stderr)
+        sys.exit(1)
 
     passed_count = 0
     total_count = 12
