@@ -28,17 +28,18 @@ def find_library() -> Optional[str]:
     return None
 
 def get_lib() -> Optional[ctypes.CDLL]:
-    """Returns the loaded ctypes CDLL handle or None if not yet compiled."""
+    """Return a fully bound native handle, or None if it cannot be loaded."""
     global _LIB_UMBRA
     if _LIB_UMBRA is not None:
         return _LIB_UMBRA
     path = find_library()
     if path:
         try:
-            _LIB_UMBRA = ctypes.CDLL(path)
-            _bind_signatures(_LIB_UMBRA)
-        except OSError:
-            _LIB_UMBRA = None
+            candidate = ctypes.CDLL(path)
+            _bind_signatures(candidate)
+        except (OSError, AttributeError):
+            return None
+        _LIB_UMBRA = candidate
     return _LIB_UMBRA
 
 def _bind_signatures(lib: ctypes.CDLL) -> None:
