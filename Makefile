@@ -158,6 +158,7 @@ test: verify
 
 verify: $(TARGET_LIB) $(TARGET_UNIT) $(TARGET_ACCEPTANCE) $(TARGET_NEGATIVE)
 	@PYTHONPATH=bindings/python $(PYTHON) scripts/test_python_loader.py
+	@PYTHONPATH=bindings/python $(PYTHON) scripts/test_analysis.py
 	@echo "=== Running 12 adversarial negative controls verification ==="
 	@bundle_dir=$$(mktemp -d); \
 	trap 'rm -rf "$$bundle_dir"' EXIT; \
