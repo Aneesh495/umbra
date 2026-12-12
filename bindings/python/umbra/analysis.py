@@ -10,6 +10,10 @@ def compute_error_norms(numerical: np.ndarray, exact: np.ndarray) -> Dict[str, f
     """
     Computes discrete L1, L2, and L_infinity relative error norms between numerical and exact fields.
     """
+    if numerical.shape != exact.shape:
+        raise ValueError("numerical and exact fields must have the same shape")
+    if numerical.size == 0:
+        raise ValueError("numerical and exact fields must be nonempty")
     diff = numerical - exact
     norm_exact_l1 = float(np.sum(np.abs(exact))) + 1.0e-14
     norm_exact_l2 = float(np.sqrt(np.sum(exact**2))) + 1.0e-14
