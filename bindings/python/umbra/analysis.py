@@ -32,14 +32,26 @@ def compute_error_norms(numerical: np.ndarray, exact: np.ndarray) -> Dict[str, f
 
 def compute_convergence_rate(resolutions: List[int], errors: List[float]) -> float:
     """
-    Calculates numerical order of convergence:
-    p = -log(E2 / E1) / log(N2 / N1) via linear regression in log-log space.
+    Estimate convergence order in log-log space from positive finite samples.
+
+    Return 0.0 for fewer than two valid paired samples. Zero errors and
+    indistinguishable resolution levels cannot define a logarithmic slope.
     """
-    if len(resolutions) < 2 or len(errors) < 2:
+    n_grid = np.asarray(resolutions, dtype=float)
+    err = np.asarray(errors, dtype=float)
+    if n_grid.ndim != 1 or err.ndim != 1 or n_grid.shape != err.shape:
+        raise ValueError("resolutions and errors must be paired one-dimensional samples")
+    if not np.all(np.isfinite(n_grid) & (n_grid > 0)):
+        raise ValueError("convergence rate requires positive finite resolutions")
+    if not np.all(np.isfinite(err) & (err > 0)):
+        raise ValueError("convergence rate requires positive finite errors")
+    if n_grid.size < 2:
         return 0.0
 
-    log_n = np.log(resolutions)
-    log_e = np.log(errors)
+    log_n = np.log(n_grid)
+    if np.all(log_n == log_n[0]):
+        raise ValueError("convergence rate requires at least two distinct resolutions")
+    log_e = np.log(err)
 
     # Slope of log(error) vs log(N)
     poly = np.polyfit(log_n, log_e, 1)

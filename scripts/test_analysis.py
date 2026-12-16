@@ -1,7 +1,7 @@
 """Check that post-processing compares the same grid, not broadcastable samples."""
 import unittest
 import numpy as np
-from umbra.analysis import compute_error_norms
+from umbra.analysis import compute_convergence_rate, compute_error_norms
 
 
 class ErrorNormsTest(unittest.TestCase):
@@ -19,6 +19,25 @@ class ErrorNormsTest(unittest.TestCase):
         for name in ("l1", "l2", "linf"):
             self.assertAlmostEqual(norms[name], 0.5)
         self.assertEqual(norms["max_abs"], 2.0)
+
+
+class ConvergenceRateTests(unittest.TestCase):
+    def test_power_law_refinements_recover_the_known_order(self):
+        self.assertAlmostEqual(compute_convergence_rate([16, 32, 64], [1/256, 1/1024, 1/4096]), 2.0)
+        self.assertEqual(compute_convergence_rate([16], [1.0]), 0.0)
+
+    def test_nonpositive_and_nonfinite_errors_are_not_a_rate(self):
+        for error in (0.0, -0.1, np.nan, np.inf):
+            with self.subTest(error=error):
+                with self.assertRaisesRegex(ValueError, "positive finite errors"):
+                    compute_convergence_rate([16, 32], [0.25, error])
+
+    def test_regression_requires_paired_samples(self):
+        with self.assertRaisesRegex(ValueError, "paired"):
+            compute_convergence_rate([16, 32], [0.25])
+    def test_regression_requires_distinct_resolutions(self):
+        with self.assertRaisesRegex(ValueError, "distinct resolutions"):
+            compute_convergence_rate([16, 16], [0.25, 0.125])
 
 
 if __name__ == "__main__":
