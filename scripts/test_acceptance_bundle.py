@@ -1,0 +1,36 @@
+"""The public evidence command must not bless an out-of-bound metric."""
+import contextlib
+import io
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from run_acceptance import main
+
+
+class AcceptanceBundleTests(unittest.TestCase):
+    def test_excessive_measurement_fails_before_writing_evidence(self):
+        for field, invalid in (("orszag_tang_initial_divergence", 1e-8),
+                               ("carter_drift", 0.01),
+                               ("shadow_discrepancy", 0.41)):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "evidence.json"
+                metrics = {"sod_initial_mass": 1.0, "briowu_transverse_jump": 1.0,
+                           "orszag_tang_initial_divergence": 0, "carter_drift": 0,
+                           "shadow_discrepancy": 0}
+                metrics[field] = invalid
+                outputs = [(0, "OVERALL RESULT: 70 tests (70 passed, 0 failed)\n", "", 0),
+                           (0, "".join(f"METRIC {key} {value}\n"
+                                       for key, value in metrics.items()), "", 0)]
+                with patch("run_acceptance.run_command", side_effect=outputs), \
+                     patch.object(sys, "argv", ["run_acceptance.py", "--output", str(path)]), \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaisesRegex(SystemExit, field + ".*tolerance"):
+                        main()
+                self.assertFalse(path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
