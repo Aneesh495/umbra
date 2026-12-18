@@ -22,6 +22,8 @@ class BlackHoleRaytracer:
         Renders a binary shadow mask array of shape (resolution, resolution).
         1 indicates photon capture by the event horizon; 0 indicates escape to infinity.
         """
+        if resolution <= 0:
+            raise ValueError("shadow mask requires a positive resolution")
         lib = get_lib()
         if lib is not None and hasattr(lib, 'umbra_c_render_shadow'):
             mask = np.zeros((resolution, resolution), dtype=np.int32)

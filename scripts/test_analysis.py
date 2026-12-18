@@ -40,5 +40,22 @@ class ConvergenceRateTests(unittest.TestCase):
             compute_convergence_rate([16, 16], [0.25, 0.125])
 
 
+class ShadowMaskTests(unittest.TestCase):
+    def test_nonpositive_resolution_is_rejected_before_native_or_fallback_render(self):
+        from unittest.mock import patch
+        from umbra.raytracer import BlackHoleRaytracer
+
+        raytracer = BlackHoleRaytracer()
+        with patch("umbra.raytracer.get_lib", return_value=None) as loader:
+            for resolution in (0, -1):
+                with self.subTest(resolution=resolution):
+                    with self.assertRaisesRegex(ValueError, "positive resolution"):
+                        raytracer.render_shadow_mask(resolution)
+            loader.assert_not_called()
+            pixels = raytracer.render_shadow_mask(4)
+            self.assertEqual(pixels.shape, (4, 4))
+            self.assertEqual(set(pixels.flat), {0, 1})
+
+
 if __name__ == "__main__":
     unittest.main()
