@@ -14,13 +14,17 @@ def compute_error_norms(numerical: np.ndarray, exact: np.ndarray) -> Dict[str, f
         raise ValueError("numerical and exact fields must have the same shape")
     if numerical.size == 0:
         raise ValueError("numerical and exact fields must be nonempty")
-    diff = numerical - exact
+    # Promote before subtraction or squaring: same-dtype integer arithmetic
+    # can wrap even though the final normalized result is a float.
+    dtype = np.result_type(numerical.dtype, exact.dtype, np.float64)
+    exact = exact.astype(dtype, copy=False)
+    diff = numerical.astype(dtype, copy=False) - exact
     norm_exact_l1 = float(np.sum(np.abs(exact))) + 1.0e-14
-    norm_exact_l2 = float(np.sqrt(np.sum(exact**2))) + 1.0e-14
+    norm_exact_l2 = float(np.sqrt(np.sum(np.abs(exact)**2))) + 1.0e-14
     norm_exact_linf = float(np.max(np.abs(exact))) + 1.0e-14
 
     l1 = float(np.sum(np.abs(diff))) / norm_exact_l1
-    l2 = float(np.sqrt(np.sum(diff**2))) / norm_exact_l2
+    l2 = float(np.sqrt(np.sum(np.abs(diff)**2))) / norm_exact_l2
     linf = float(np.max(np.abs(diff))) / norm_exact_linf
 
     return {

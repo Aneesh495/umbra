@@ -13,6 +13,21 @@ class ErrorNormsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "nonempty"):
             compute_error_norms(np.empty((0, 2)), np.empty((0, 2)))
 
+    def test_integer_fields_do_not_wrap_before_norm_calculation(self):
+        reference = np.array([50, 200], dtype=np.uint8)
+        numerical = np.array([40, 100], dtype=np.uint8)
+        unsigned = compute_error_norms(numerical, reference)
+        expected = compute_error_norms(numerical.astype(float), reference.astype(float))
+        self.assertEqual(unsigned, expected)
+        self.assertEqual(unsigned["max_abs"], 100.0)
+
+    def test_complex_l2_uses_magnitudes(self):
+        reference = np.array([3 + 4j, 12j])
+        numerical = reference + np.array([4j, 3 + 0j])
+        norms = compute_error_norms(numerical, reference)
+        self.assertAlmostEqual(norms["l2"], 5 / 13)
+        self.assertAlmostEqual(norms["max_abs"], 4.0)
+
     def test_compares_matching_spatial_fields(self):
         reference = np.array([[2.0, 4.0], [1.0, 3.0]])
         norms = compute_error_norms(reference * 1.5, reference)
