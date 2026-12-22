@@ -11,6 +11,23 @@ from run_acceptance import main
 
 
 class AcceptanceBundleTests(unittest.TestCase):
+    def test_multiple_unit_summaries_cannot_publish_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "evidence.json"
+            path.write_text("previous verified evidence")
+            metrics = {"sod_initial_mass": 1.0, "briowu_transverse_jump": 1.0,
+                       "orszag_tang_initial_divergence": 0, "carter_drift": 0,
+                       "shadow_discrepancy": 0}
+            outputs = [(0, "OVERALL RESULT: 70 tests (70 passed, 0 failed)\n"
+                           "OVERALL RESULT: 70 tests (69 passed, 1 failed)\n", "", 0),
+                       (0, "".join(f"METRIC {key} {value}\n" for key, value in metrics.items()), "", 0)]
+            with patch("run_acceptance.run_command", side_effect=outputs), \
+                 patch.object(sys, "argv", ["run_acceptance.py", "--output", str(path)]), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex(SystemExit, "exactly one"):
+                    main()
+            self.assertEqual(path.read_text(), "previous verified evidence")
+
     def test_excessive_measurement_fails_before_writing_evidence(self):
         for field, invalid in (("orszag_tang_initial_divergence", 1e-8),
                                ("carter_drift", 0.01),
