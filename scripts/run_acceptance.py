@@ -51,10 +51,10 @@ def main():
         print(out_u)
         print(err_u)
         sys.exit(1)
-    unit_summary = re.search(r"^OVERALL RESULT: (\d+) tests \((\d+) passed, (\d+) failed\)$", out_u, re.MULTILINE)
-    if unit_summary is None or tuple(map(int, unit_summary.groups())) != (70, 70, 0):
-        sys.exit("Unit tests did not report all 70 expected assertions passing")
-    unit_total, unit_passed, unit_failed = map(int, unit_summary.groups())
+    unit_summaries = re.findall(r"^OVERALL RESULT: (\d+) tests \((\d+) passed, (\d+) failed\)$", out_u, re.MULTILINE)
+    if len(unit_summaries) != 1 or tuple(map(int, unit_summaries[0])) != (70, 70, 0):
+        sys.exit("Unit tests must report exactly one summary of all 70 expected assertions passing")
+    unit_total, unit_passed, unit_failed = map(int, unit_summaries[0])
     print(f"  Unit tests passed in {dur_u:.3f}s.")
 
     # 2. Run Acceptance Tests
