@@ -79,6 +79,8 @@ def main():
     if not all(math.isfinite(value) for value in values.values()):
         sys.exit("Acceptance tests reported a non-finite measurement")
     for key, (_, _, tolerance) in expected.items():
+        if tolerance is not None and values[key] < 0:
+            sys.exit(f"{key}: measured error must be nonnegative")
         if tolerance is not None and values[key] > tolerance:
             sys.exit(f"{key}: measured {values[key]} exceeds tolerance {tolerance}")
     benchmarks = []

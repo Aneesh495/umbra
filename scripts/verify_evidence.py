@@ -22,6 +22,14 @@ def compute_dir_hash(root_dir: str) -> str:
                     hasher.update(fh.read())
     return hasher.hexdigest()
 
+def bounded_metric(record, expected_tolerance):
+    value = record.get("value")
+    tolerance = record.get("tolerance")
+    return (type(value) in (int, float)
+            and type(tolerance) in (int, float) and tolerance == expected_tolerance
+            and 0 <= value <= expected_tolerance)
+
+
 def main():
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     parser = argparse.ArgumentParser(description=__doc__)
@@ -100,7 +108,7 @@ def main():
     # NC-06: Carter Constant Symplectic Drift Bound
     benchmarks = {b["name"]: b for b in acc_res.get("benchmarks", [])}
     carter_b = benchmarks.get("kerr_null_geodesic_carter_invariant", {})
-    if carter_b.get("value", 1.0) <= carter_b.get("tolerance", 0.001):
+    if bounded_metric(carter_b, 0.001):
         passed_count += 1
         print(f"  [PASS] NC-06: Carter drift ({carter_b.get('value')}) within tolerance")
     else:
@@ -108,7 +116,7 @@ def main():
 
     # NC-07: Maximum Magnetic Divergence Bound
     div_b = benchmarks.get("relativistic_orszag_tang_vortex", {})
-    if div_b.get("value", 1.0) <= div_b.get("tolerance", 1e-10):
+    if bounded_metric(div_b, 1e-10):
         passed_count += 1
         print(f"  [PASS] NC-07: Magnetic divergence ({div_b.get('value')}) strictly within bound")
     else:
@@ -116,7 +124,7 @@ def main():
 
     # NC-08: Shadow Raytracing Discrepancy Bound
     shadow_b = benchmarks.get("kerr_shadow_bardeen_analytic_silhouette", {})
-    if shadow_b.get("value", 1.0) <= shadow_b.get("tolerance", 0.40):
+    if bounded_metric(shadow_b, 0.40):
         passed_count += 1
         print(f"  [PASS] NC-08: Ray-traced shadow discrepancy ({shadow_b.get('value')} M) within bound")
     else:
