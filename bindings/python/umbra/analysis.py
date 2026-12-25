@@ -3,6 +3,7 @@ umbra: Post-processing and scientific error analysis
 Computes L1, L2, L_inf error norms and convergence rates across spatial grid refinements.
 """
 
+import math
 import numpy as np
 from typing import Dict, Any, List
 
@@ -27,16 +28,29 @@ def compute_error_norms(numerical: np.ndarray, exact: np.ndarray) -> Dict[str, f
     if not np.all(np.isfinite(reference)) or not np.all(np.isfinite(difference)):
         raise ValueError("error norms require finite representable magnitudes")
     maximum = float(np.max(difference))
-    # Scale before summing or squaring, preserving the original denominator
-    # floor in scaled units. No intermediate norm needs to overflow merely
-    # because the relative result is small.
-    scale = max(1.0e-14, float(np.max(reference)), maximum)
-    ref = reference / scale
-    diff = difference / scale
-    epsilon = 1.0e-14 / scale
-    l1 = float(np.sum(diff)) / (float(np.sum(ref)) + epsilon)
-    l2 = float(np.sqrt(np.sum(diff**2))) / (float(np.sqrt(np.sum(ref**2))) + epsilon)
-    linf = float(np.max(diff)) / (float(np.max(ref)) + epsilon)
+    # Give numerator and denominator independent scales. A common scale can
+    # square a small but valid reference into zero even when their ratio fits.
+    reference_scale = max(1.0e-14, float(np.max(reference)))
+    if maximum == 0.0:
+        return {"l1": 0.0, "l2": 0.0, "linf": 0.0, "max_abs": 0.0}
+    with np.errstate(under="ignore"):
+        ref = reference / reference_scale
+        diff = difference / maximum
+        epsilon = 1.0e-14 / reference_scale
+        # Combine exponents after the normalized ratio: neither scale ratio
+        # nor an unnormalized L1/L2 norm needs to be independently representable.
+        dm, de = math.frexp(maximum)
+        rm, re = math.frexp(reference_scale)
+
+        def ratio(numerator, denominator):
+            try:
+                return math.ldexp((dm / rm) * (numerator / denominator), de - re)
+            except OverflowError:
+                return math.inf
+
+        l1 = ratio(float(np.sum(diff)), float(np.sum(ref)) + epsilon)
+        l2 = ratio(float(np.sqrt(np.sum(diff**2))), float(np.sqrt(np.sum(ref**2))) + epsilon)
+        linf = ratio(float(np.max(diff)), float(np.max(ref)) + epsilon)
 
     return {
         "l1": l1,
