@@ -18,20 +18,31 @@ def compute_error_norms(numerical: np.ndarray, exact: np.ndarray) -> Dict[str, f
     # can wrap even though the final normalized result is a float.
     dtype = np.result_type(numerical.dtype, exact.dtype, np.float64)
     exact = exact.astype(dtype, copy=False)
-    diff = numerical.astype(dtype, copy=False) - exact
-    norm_exact_l1 = float(np.sum(np.abs(exact))) + 1.0e-14
-    norm_exact_l2 = float(np.sqrt(np.sum(np.abs(exact)**2))) + 1.0e-14
-    norm_exact_linf = float(np.max(np.abs(exact))) + 1.0e-14
-
-    l1 = float(np.sum(np.abs(diff))) / norm_exact_l1
-    l2 = float(np.sqrt(np.sum(np.abs(diff)**2))) / norm_exact_l2
-    linf = float(np.max(np.abs(diff))) / norm_exact_linf
+    numerical = numerical.astype(dtype, copy=False)
+    if not np.all(np.isfinite(exact)) or not np.all(np.isfinite(numerical)):
+        raise ValueError("error norms require finite fields")
+    with np.errstate(over="ignore", invalid="ignore"):
+        reference = np.abs(exact)
+        difference = np.abs(numerical - exact)
+    if not np.all(np.isfinite(reference)) or not np.all(np.isfinite(difference)):
+        raise ValueError("error norms require finite representable magnitudes")
+    maximum = float(np.max(difference))
+    # Scale before summing or squaring, preserving the original denominator
+    # floor in scaled units. No intermediate norm needs to overflow merely
+    # because the relative result is small.
+    scale = max(1.0e-14, float(np.max(reference)), maximum)
+    ref = reference / scale
+    diff = difference / scale
+    epsilon = 1.0e-14 / scale
+    l1 = float(np.sum(diff)) / (float(np.sum(ref)) + epsilon)
+    l2 = float(np.sqrt(np.sum(diff**2))) / (float(np.sqrt(np.sum(ref**2))) + epsilon)
+    linf = float(np.max(diff)) / (float(np.max(ref)) + epsilon)
 
     return {
         "l1": l1,
         "l2": l2,
         "linf": linf,
-        "max_abs": float(np.max(np.abs(diff))),
+        "max_abs": maximum,
     }
 
 def compute_convergence_rate(resolutions: List[int], errors: List[float]) -> float:
