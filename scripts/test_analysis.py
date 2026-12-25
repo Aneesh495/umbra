@@ -38,6 +38,28 @@ class ErrorNormsTest(unittest.TestCase):
                     self.assertAlmostEqual(norms[name], 0.5)
                 self.assertEqual(norms["max_abs"], scale * 0.5)
 
+    def test_l2_uses_independent_scales_for_extreme_relative_error(self):
+        for ref_scale, diff_scale in ((1e100, 1e280), (1e-10, 1e180), (1e200, 1e-100)):
+            with self.subTest(reference=ref_scale, difference=diff_scale):
+                reference = np.array([ref_scale, ref_scale])
+                numerical = np.array([diff_scale, diff_scale]) + reference if diff_scale > ref_scale else np.zeros(2)
+                # Compare to an independent stable two-component norm, preserving
+                # the existing additive denominator floor.
+                import math
+                delta = numerical - reference
+                expected = math.hypot(*delta) / (math.hypot(*reference) + 1e-14)
+                with np.errstate(all="raise"):
+                    result = compute_error_norms(numerical, reference)
+                self.assertAlmostEqual(result["l2"] / expected, 1.0)
+
+    def test_tiny_supported_relative_error_survives_square_underflow(self):
+        reference = np.array([1e200, 0.0])
+        numerical = np.array([1e200, 1.0])
+        with np.errstate(all="raise"):
+            result = compute_error_norms(numerical, reference)
+        for name in ("l1", "l2", "linf"):
+            self.assertAlmostEqual(result[name] / 1e-200, 1.0)
+
     def test_rejects_nonfinite_or_unrepresentable_difference(self):
         for numerical, exact in (([np.nan], [1.0]), ([1.0], [np.inf]), ([1e308], [-1e308])):
             with self.subTest(numerical=numerical, exact=exact):
