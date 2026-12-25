@@ -28,6 +28,22 @@ class ErrorNormsTest(unittest.TestCase):
         self.assertAlmostEqual(norms["l2"], 5 / 13)
         self.assertAlmostEqual(norms["max_abs"], 4.0)
 
+    def test_scaled_norms_remain_finite_at_extreme_magnitude(self):
+        for scale in (1e200, 1e308):
+            reference = np.full(8, scale)
+            numerical = reference * 0.5
+            with self.subTest(scale=scale), np.errstate(all="raise"):
+                norms = compute_error_norms(numerical, reference)
+                for name in ("l1", "l2", "linf"):
+                    self.assertAlmostEqual(norms[name], 0.5)
+                self.assertEqual(norms["max_abs"], scale * 0.5)
+
+    def test_rejects_nonfinite_or_unrepresentable_difference(self):
+        for numerical, exact in (([np.nan], [1.0]), ([1.0], [np.inf]), ([1e308], [-1e308])):
+            with self.subTest(numerical=numerical, exact=exact):
+                with self.assertRaisesRegex(ValueError, "finite"):
+                    compute_error_norms(np.array(numerical), np.array(exact))
+
     def test_compares_matching_spatial_fields(self):
         reference = np.array([[2.0, 4.0], [1.0, 3.0]])
         norms = compute_error_norms(reference * 1.5, reference)
