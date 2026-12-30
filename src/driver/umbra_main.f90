@@ -16,6 +16,7 @@ program umbra_main
   use umbra_bench_orszag_tang, only: init_bench_orszag_tang_2d
   use umbra_io_ascii, only: write_slice_1d_ascii, write_ppm_image
   use umbra_error, only: umbra_error_t
+  use umbra_dg_basis, only: dg_basis_t
   implicit none
 
   integer(i4) :: num_args
@@ -45,6 +46,8 @@ program umbra_main
     call run_cli_simulate()
   case ("verify")
     call run_cli_verify()
+  case ("spectral")
+    call run_cli_spectral()
   case default
     write(*, '(A, A)') "umbra: unknown subcommand: ", trim(subcommand)
     write(*, '(A)') "Run 'umbra --help' for available commands."
@@ -68,6 +71,7 @@ contains
     write(*, '(A)') "  raytrace    Render Kerr black hole shadow via null geodesic integration"
     write(*, '(A)') "  benchmark   Execute analytical verification benchmarks (Sod, Brio-Wu, Shadow)"
     write(*, '(A)') "  verify      Run the built-in shock state and shadow radius checks"
+    write(*, '(A)') "  spectral    Reference-cell polynomial projection and differentiation (CSV)"
     write(*, '(A)') "  version     Display version and architecture information"
     write(*, '(A)') "  help        Display this help message"
     write(*, '(/, A)') "Examples:"
@@ -75,7 +79,85 @@ contains
     write(*, '(A)') "  umbra benchmark --problem sod"
     write(*, '(A)') "  umbra simulate"
     write(*, '(A)') "  umbra verify"
+    write(*, '(A)') "  umbra spectral gl 6 4"
   end subroutine print_usage
+
+  subroutine run_cli_spectral()
+    ! User-facing, bounded reference-cell algebra diagnostic (no physical state).
+    type(dg_basis_t) :: basis
+    type(umbra_error_t) :: err
+    character(len=64) :: rule, arg
+    integer(i4) :: order, power, i, n, status
+    logical :: lobatto
+    real(dp), allocatable :: nodal(:), coefficients(:), derivative(:)
+    real(dp) :: points(17), values(17)
+
+    lobatto = .false.
+    order = -1_i4
+    power = -1_i4
+    if (command_argument_count() /= 4) call spectral_usage_error()
+    call get_command_argument(2,rule,status=status)
+    if (status /= 0) call spectral_usage_error()
+    select case (trim(rule))
+    case ("gl")
+      lobatto = .false.
+    case ("lgl")
+      lobatto = .true.
+    case default
+      call spectral_usage_error()
+    end select
+    call get_command_argument(3,arg,status=status)
+    if (status /= 0 .or. len_trim(arg) == 0 .or. len_trim(arg) > 2) call spectral_usage_error()
+    if (verify(trim(arg),"0123456789") /= 0) call spectral_usage_error()
+    read(arg,*,iostat=status) order
+    if (status /= 0) call spectral_usage_error()
+    call get_command_argument(4,arg,status=status)
+    if (status /= 0 .or. len_trim(arg) == 0 .or. len_trim(arg) > 2) call spectral_usage_error()
+    if (verify(trim(arg),"0123456789") /= 0) call spectral_usage_error()
+    read(arg,*,iostat=status) power
+    if (status /= 0) call spectral_usage_error()
+    if (order < 0 .or. order > 16 .or. power < 0 .or. power > order) call spectral_usage_error()
+    if (lobatto .and. order == 0) call spectral_usage_error()
+
+    call basis%init(order,lobatto,err)
+    if (err%failed()) then
+      call err%print()
+      stop 1
+    end if
+    n = basis%num_nodes
+    allocate(nodal(n),coefficients(n),derivative(n))
+    nodal = basis%nodes**power
+    derivative = matmul(basis%d_mat,nodal)
+    call basis%project(nodal,coefficients,err)
+    if (err%failed()) then
+      call err%print()
+      stop 1
+    end if
+    do i = 1, size(points)
+      points(i) = -1.0_dp + real(i-1,dp)/8.0_dp
+    end do
+    call basis%evaluate(coefficients,points,values,err)
+    if (err%failed()) then
+      call err%print()
+      stop 1
+    end if
+
+    write(*,'(A,",",A,",",I0,",",I0)') "spectral-v1", trim(rule), order, power
+    do i = 1, n
+      write(*,'(A,",",I0,5(",",ES24.16E3))') "node",i-1,basis%nodes(i),basis%weights(i), &
+        nodal(i),derivative(i),coefficients(i)
+    end do
+    do i = 1, size(points)
+      write(*,'(A,",",I0,2(",",ES24.16E3))') "eval",i-1,points(i),values(i)
+    end do
+    call basis%free()
+    deallocate(nodal,coefficients,derivative)
+  end subroutine run_cli_spectral
+
+  subroutine spectral_usage_error()
+    write(0,'(A)') "Usage: umbra spectral gl|lgl ORDER POWER (0 <= POWER <= ORDER <= 16, lgl ORDER >= 1)"
+    stop 1
+  end subroutine spectral_usage_error
 
   subroutine run_cli_raytrace()
     real(dp) :: spin, inc_deg, fov_m

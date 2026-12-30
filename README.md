@@ -179,9 +179,14 @@ The unified `umbra` CLI provides subcommands for simulation execution, geodesic 
 
 # Run all three built-in benchmark checks
 ./bin/umbra verify
+
+# Analyze x^4 in the degree-6 Gauss-Legendre reference cell
+./bin/umbra spectral gl 6 4
 ```
 
 ---
+
+The `spectral RULE ORDER POWER` diagnostic accepts `gl` or `lgl`, degrees up to 16, and a monomial power no greater than the degree (LGL requires at least degree 1). It emits `spectral-v1` CSV metadata, one `node` row per collocation point (index, coordinate, weight, polynomial value, derivative, Legendre coefficient), and seventeen `eval` rows (index, coordinate, reconstructed value). These are mathematical reference-cell results, not a simulation. The independent CLI test verifies all 305 bounded monomials, analytic derivatives and integrals, 5,185 reconstructed values, and nine invalid forms against the real executable.
 
 ## Python API Quickstart
 

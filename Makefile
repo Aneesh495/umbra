@@ -154,12 +154,13 @@ negative: $(TARGET_NEGATIVE)
 	@echo "=== Running negative defensive test suite (6 traps) ==="
 	@./$(TARGET_NEGATIVE)
 
-test: verify
+test: verify $(TARGET_CLI)
 
 verify: $(TARGET_LIB) $(TARGET_UNIT) $(TARGET_ACCEPTANCE) $(TARGET_NEGATIVE)
 	@PYTHONPATH=bindings/python $(PYTHON) scripts/test_python_loader.py
 	@PYTHONPATH=bindings/python $(PYTHON) scripts/test_analysis.py
 	@$(PYTHON) scripts/test_acceptance_bundle.py
+	@$(PYTHON) scripts/test_spectral_cli.py $(TARGET_CLI)
 	@echo "=== Running 12 adversarial negative controls verification ==="
 	@bundle_dir=$$(mktemp -d); \
 	trap 'rm -rf "$$bundle_dir"' EXIT; \
