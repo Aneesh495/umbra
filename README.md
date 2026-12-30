@@ -15,6 +15,10 @@ A high-order Discontinuous Galerkin (DG) General Relativistic Magnetohydrodynami
 
 ---
 
+## Interactive native numerical lab
+
+[Open the live numerical lab](https://aneesh495.github.io/umbra/). The original four ray masks and benchmark remain available. The spectral reference-cell panel presents all 305 bounded Gauss–Legendre and Gauss–Lobatto monomial cases captured from the native Fortran CLI. Select quadrature, order and degree to inspect reconstructed samples, quadrature weights, derivatives and Legendre coefficients, or download the exact native CSV. The browser does not reimplement the numerical kernel or claim a live astrophysical simulation. The Pages build checks all captures and verifies native evidence, controls and downloads on desktop and mobile.
+
 ## Architecture Overview
 
 ```mermaid

@@ -1,1 +1,17 @@
 :root{color-scheme:dark;--bg:#11151c;--card:#1a232d;--ink:#eef4fb;--muted:#a7b9c9;--line:#354958;--accent:#a9d2fc}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}main{max-width:950px;margin:auto;padding:clamp(16px,5vw,48px)}h1{font:clamp(2.2rem,5.5vw,4rem)/1.05 Georgia,serif;max-width:17ch;margin:.25em 0}.eyebrow,#source,footer{font:700 .8rem/1.5 monospace;color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}article,.evidence{padding:clamp(12px,3vw,20px);border:1px solid var(--line);border-radius:8px;background:var(--card);min-width:0}label{display:block;font-weight:700}select{display:block;margin:6px 0 14px;padding:9px;max-width:100%;width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px}canvas{display:block;width:100%;aspect-ratio:1;image-rendering:pixelated;border:1px solid var(--line);background:black}article p{font:.85rem/1.5 monospace;color:var(--muted);overflow-wrap:anywhere}.evidence{margin-top:14px}h2{font-size:1.15rem}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:.85rem monospace}a{color:var(--accent)}footer{margin-top:22px}@media(max-width:620px){.grid{grid-template-columns:1fr}}
+.spectral h2{font:clamp(1.5rem,3vw,2.1rem)/1.15 Georgia,serif;margin:.3em 0}
+.spectral-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;gap:12px}
+.spectral-controls select{margin-bottom:0}.spectral-controls button{padding:10px;background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:6px;font:inherit;cursor:pointer}
+.spectral-controls button:disabled{opacity:.5;cursor:default}.spectral-controls :focus-visible,.spectral-table:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#spectralStatus{font:.85rem/1.5 monospace;color:var(--muted);overflow-wrap:anywhere}
+.spectral-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.spectral-charts>div{min-width:0;border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--bg)}
+.spectral-charts h3{font-size:1rem;margin:0 0 6px}.spectral-charts p{font-size:.8rem;color:var(--muted);margin:6px 0}
+.spectral-charts svg{width:100%;height:auto;display:block}.axes{stroke:var(--line);fill:none;stroke-width:1.2}.axis-labels{fill:var(--muted);font:10px monospace;text-anchor:middle}
+#spectralLine{stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round}#spectralNodes circle{fill:#f1be82;stroke:var(--bg);stroke-width:1.2}#weightBars rect{fill:var(--accent)}
+.spectral-table{overflow-x:auto;max-width:100%;margin:16px 0;border:1px solid var(--line);border-radius:6px}
+.spectral-table table{border-collapse:collapse;width:100%;font:.76rem/1.5 monospace;white-space:nowrap}
+.spectral-table caption{text-align:left;padding:8px;color:var(--muted);white-space:normal}
+.spectral-table th,.spectral-table td{padding:6px 9px;text-align:right;border-top:1px solid var(--line)}.spectral-table th{color:var(--accent)}
+#spectralDownload[aria-disabled=true]{color:var(--muted);text-decoration:none}
+@media(max-width:620px){.spectral-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.spectral-charts{grid-template-columns:1fr}}
