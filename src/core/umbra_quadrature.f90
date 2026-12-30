@@ -33,6 +33,8 @@ contains
       return
     end if
 
+    if (present(err)) call err%clear()
+
     ! Pre-computed exact values for small N for maximum precision and speed
     select case (n)
       case (1)
@@ -116,6 +118,8 @@ contains
         "Gauss-Lobatto requires order N >= 2", "gauss_lobatto_nodes_weights")
       return
     end if
+
+    if (present(err)) call err%clear()
 
     select case (n)
       case (2)
