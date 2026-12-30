@@ -15,7 +15,10 @@ contains
     type(test_suite_t), intent(inout) :: suite
     type(dg_basis_t) :: basis
     real(dp), allocatable :: u_nodes(:), du_nodes(:)
-    integer(i4) :: i, j, n
+    integer(i4) :: i, j, n, order, degree, rule, polys, entries
+    real(dp), allocatable :: coefficients(:)
+    real(dp) :: points(17), values(17), expected, actual
+    logical :: reproduced, sbp, valid_failures
     type(umbra_error_t) :: err
 
     ! Test 1: DG basis initialization at degree N=3 (4 nodes)
@@ -56,6 +59,55 @@ contains
 
     call basis%free()
     deallocate(u_nodes, du_nodes)
+
+    reproduced = .true.
+    sbp = .true.
+    polys = 0
+    entries = 0
+    do i = 1, size(points)
+      points(i) = -1.0_dp + real(i-1,dp)/8.0_dp
+    end do
+    do rule = 1, 2
+      do order = rule-1, 12
+        call basis%init(order, use_lobatto=rule==2, err=err)
+        reproduced = reproduced .and. err%ok()
+        if (err%failed()) cycle
+        n = basis%num_nodes
+        allocate(u_nodes(n),coefficients(n))
+        do degree = 0, order
+          u_nodes = basis%nodes**degree
+          call basis%project(u_nodes,coefficients,err)
+          reproduced = reproduced .and. err%ok()
+          call basis%evaluate(coefficients,points,values,err)
+          reproduced = reproduced .and. err%ok()
+          reproduced = reproduced .and. maxval(abs(values-points**degree)) < 2.0e-12_dp
+          polys = polys + 1
+        end do
+        do i = 1, n
+          do j = 1, n
+            expected = basis%b_right(i)*basis%b_right(j)-basis%b_left(i)*basis%b_left(j)
+            actual = basis%weights(i)*basis%d_mat(i,j)+basis%weights(j)*basis%d_mat(j,i)
+            sbp = sbp .and. abs(actual-expected) < 2.0e-12_dp
+            entries = entries + 1
+          end do
+        end do
+        deallocate(u_nodes,coefficients)
+      end do
+    end do
+    call assert_true(suite,reproduced .and. polys==181,"181 independent monomial projections at 17 points")
+    call assert_true(suite,sbp .and. entries==1637,"1637 discrete integration-by-parts matrix entries")
+    allocate(coefficients(basis%num_nodes))
+    coefficients = 1.0_dp
+    call basis%project([1.0_dp],coefficients,err)
+    valid_failures = err%failed()
+    coefficients = 1.0_dp
+    call basis%evaluate(coefficients,[2.0_dp],values(:1),err)
+    valid_failures = valid_failures .and. err%failed()
+    call basis%free()
+    call basis%evaluate(coefficients,points,values,err)
+    valid_failures = valid_failures .and. err%failed()
+    call assert_true(suite,valid_failures,"invalid spectral projection/evaluation data rejected")
+    deallocate(coefficients)
   end subroutine run_test_dg_operators
 
 end module test_dg_operators
