@@ -26,6 +26,13 @@ jobs:
           python -m pip install --no-deps "$wheel_dir"/*.whl
           cd "$RUNNER_TEMP"
           python "$GITHUB_WORKSPACE/scripts/test_analysis.py"
+      - name: Verify deterministic detached spectral source kit
+        run: python scripts/build_spectral_source.py "$RUNNER_TEMP/umbra-spectral-source.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: umbra-spectral-source
+          path: ${{ runner.temp }}/umbra-spectral-source.tar
+          if-no-files-found: error
   cmake:
     runs-on: ubuntu-24.04
     steps:

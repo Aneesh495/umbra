@@ -188,6 +188,8 @@ The unified `umbra` CLI provides subcommands for simulation execution, geodesic 
 
 The `spectral RULE ORDER POWER` diagnostic accepts `gl` or `lgl`, degrees up to 16, and a monomial power no greater than the degree (LGL requires at least degree 1). It emits `spectral-v1` CSV metadata, one `node` row per collocation point (index, coordinate, weight, polynomial value, derivative, Legendre coefficient), and seventeen `eval` rows (index, coordinate, reconstructed value). These are mathematical reference-cell results, not a simulation. The independent CLI test verifies all 305 bounded monomials, analytic derivatives and integrals, 5,185 reconstructed values, and nine invalid forms against the real executable.
 
+For a reproducible native source kit, run `python3 scripts/build_spectral_source.py /tmp/umbra-spectral-source.tar` in a clean tracked checkout. The builder selects source files directly from Git objects, records their exact SHA-256 and modes, verifies repeated archive construction, extracts to an isolated directory, compiles the Fortran executable, and reruns the independent spectral CLI suite from outside the source tree. CI publishes the resulting source kit as a workflow artifact, not a versioned release.
+
 ## Python API Quickstart
 
 Install the Python bindings in development mode:
