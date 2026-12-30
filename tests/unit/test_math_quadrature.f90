@@ -2,7 +2,9 @@
 module test_math_quadrature
   use umbra_kinds, only: dp, i4
   use umbra_quadrature, only: gauss_legendre_nodes_weights, gauss_lobatto_nodes_weights
-  use umbra_polynomials, only: legendre_poly_and_deriv
+  use umbra_polynomials, only: legendre_poly_and_deriv, nodal_differentiation_matrix
+  use umbra_error, only: umbra_error_t, UMBRA_ERR_QUADRATURE_ORDER
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use test_framework, only: test_suite_t, assert_true, assert_close_dp
   implicit none
   private
@@ -15,7 +17,11 @@ contains
     type(test_suite_t), intent(inout) :: suite
     real(dp), allocatable :: x_nodes(:), w_weights(:)
     real(dp) :: sum_weights, p_val, dp_val
-    integer(i4) :: n
+    integer(i4) :: n, degree, rule, checked
+    real(dp) :: expected, moment
+    real(dp) :: duplicate_nodes(3), duplicate_matrix(3,3)
+    logical :: exact_moments, valid_rules, clear_status
+    type(umbra_error_t) :: err
 
     ! Test 1: Gauss-Legendre weights sum to 2.0 exactly
     do n = 2, 8
@@ -46,6 +52,53 @@ contains
     ! Test 5: Legendre polynomial derivative at x=0 for P_2(x)=(3x^2-1)/2 => P'_2(0) = 0
     call legendre_poly_and_deriv(2_i4, 0.0_dp, p_val, dp_val)
     call assert_close_dp(suite, dp_val, 0.0_dp, 1.0e-14_dp, "Legendre P'_2(0) = 0")
+    ! Independent moment identities across the supported low and high orders.
+    exact_moments = .true.
+    valid_rules = .true.
+    checked = 0
+    do rule = 1, 2
+      do n = 2, 16
+        allocate(x_nodes(n), w_weights(n))
+        if (rule == 1) then
+          call gauss_legendre_nodes_weights(n, x_nodes, w_weights)
+        else
+          call gauss_lobatto_nodes_weights(n, x_nodes, w_weights)
+        end if
+        valid_rules = valid_rules .and. all(ieee_is_finite(x_nodes)) .and. all(ieee_is_finite(w_weights))
+        valid_rules = valid_rules .and. all(w_weights > 0.0_dp) .and. all(x_nodes(2:) > x_nodes(:n-1))
+        valid_rules = valid_rules .and. maxval(abs(x_nodes+x_nodes(n:1:-1))) < 1.0e-13_dp
+        valid_rules = valid_rules .and. maxval(abs(w_weights-w_weights(n:1:-1))) < 1.0e-13_dp
+        do degree = 0, 2*n-1-2*(rule-1)
+          expected = 0.0_dp
+          if (mod(degree,2) == 0) expected = 2.0_dp / real(degree+1,dp)
+          moment = sum(w_weights*x_nodes**degree)
+          exact_moments = exact_moments .and. abs(moment-expected) < 2.0e-13_dp
+          checked = checked + 1
+        end do
+        deallocate(x_nodes, w_weights)
+      end do
+    end do
+    call assert_true(suite, exact_moments .and. checked == 510, "all 510 independent polynomial moments")
+    call assert_true(suite, valid_rules, "30 positive ordered symmetric quadrature rules")
+
+    allocate(x_nodes(4), w_weights(4))
+    clear_status = .true.
+    do n = 1, 4
+      call err%set(UMBRA_ERR_QUADRATURE_ORDER, "prior failure")
+      call gauss_legendre_nodes_weights(n, x_nodes, w_weights, err)
+      clear_status = clear_status .and. err%ok()
+      if (n < 2) cycle
+      call err%set(UMBRA_ERR_QUADRATURE_ORDER, "prior failure")
+      call gauss_lobatto_nodes_weights(n, x_nodes, w_weights, err)
+      clear_status = clear_status .and. err%ok()
+    end do
+    deallocate(x_nodes,w_weights)
+    call assert_true(suite, clear_status, "precomputed rules clear prior structured errors")
+
+    duplicate_nodes = [-1.0_dp, 0.0_dp, 0.0_dp]
+    call err%clear()
+    call nodal_differentiation_matrix(duplicate_nodes, duplicate_matrix, err)
+    call assert_true(suite, err%code == UMBRA_ERR_QUADRATURE_ORDER, "duplicate spectral abscissae rejected")
   end subroutine run_test_math_quadrature
 
 end module test_math_quadrature

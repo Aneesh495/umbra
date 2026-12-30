@@ -5,7 +5,7 @@
 module umbra_dg_basis
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: EPSILON_DP
-  use umbra_error, only: umbra_error_t, UMBRA_SUCCESS
+  use umbra_error, only: umbra_error_t, UMBRA_SUCCESS, UMBRA_ERR_QUADRATURE_ORDER
   use umbra_quadrature, only: gauss_legendre_nodes_weights, gauss_lobatto_nodes_weights
   use umbra_polynomials, only: nodal_differentiation_matrix, lagrange_interpolant
   implicit none
@@ -36,35 +36,56 @@ contains
     logical, intent(in), optional :: use_lobatto
     type(umbra_error_t), intent(inout), optional :: err
 
-    integer(i4) :: n, j
+    integer(i4) :: n, j, alloc_status
+    logical :: lobatto
+    real(dp), allocatable :: nodes(:), weights(:), matrix(:,:), left(:), right(:)
+    type(umbra_error_t) :: local_error
 
-    this%order = order
-    this%num_nodes = order + 1_i4
-    this%use_lobatto = .true.
-    if (present(use_lobatto)) this%use_lobatto = use_lobatto
-
-    call this%free()
-
-    n = this%num_nodes
-    allocate(this%nodes(n))
-    allocate(this%weights(n))
-    allocate(this%d_mat(n, n))
-    allocate(this%b_left(n))
-    allocate(this%b_right(n))
-
-    if (this%use_lobatto) then
-      call gauss_lobatto_nodes_weights(n, this%nodes, this%weights, err)
-    else
-      call gauss_legendre_nodes_weights(n, this%nodes, this%weights, err)
+    lobatto = .true.
+    if (present(use_lobatto)) lobatto = use_lobatto
+    if (order < 0_i4 .or. order == huge(order) .or. (lobatto .and. order < 1_i4)) then
+      if (present(err)) call err%set(UMBRA_ERR_QUADRATURE_ORDER, &
+        "Invalid spectral polynomial degree", "dg_basis_init")
+      return
     end if
 
-    call nodal_differentiation_matrix(this%nodes, this%d_mat, err)
+    n = order + 1_i4
+    allocate(nodes(n), weights(n), matrix(n,n), left(n), right(n), stat=alloc_status)
+    if (alloc_status /= 0) then
+      if (present(err)) call err%set(UMBRA_ERR_QUADRATURE_ORDER, &
+        "Unable to allocate spectral basis", "dg_basis_init")
+      return
+    end if
+    if (lobatto) then
+      call gauss_lobatto_nodes_weights(n, nodes, weights, local_error)
+    else
+      call gauss_legendre_nodes_weights(n, nodes, weights, local_error)
+    end if
+    if (local_error%failed()) then
+      if (present(err)) err = local_error
+      return
+    end if
 
-    ! Evaluate boundary Lagrange interpolants at xi = -1 and xi = +1
+    call nodal_differentiation_matrix(nodes, matrix, local_error)
+    if (local_error%failed()) then
+      if (present(err)) err = local_error
+      return
+    end if
+
     do j = 1, n
-      this%b_left(j)  = lagrange_interpolant(j, -1.0_dp, this%nodes)
-      this%b_right(j) = lagrange_interpolant(j,  1.0_dp, this%nodes)
+      left(j) = lagrange_interpolant(j, -1.0_dp, nodes)
+      right(j) = lagrange_interpolant(j, 1.0_dp, nodes)
     end do
+
+    ! Install the complete valid basis together; on failure retain the prior basis.
+    call move_alloc(nodes, this%nodes)
+    call move_alloc(weights, this%weights)
+    call move_alloc(matrix, this%d_mat)
+    call move_alloc(left, this%b_left)
+    call move_alloc(right, this%b_right)
+    this%order = order
+    this%num_nodes = n
+    this%use_lobatto = lobatto
 
     if (present(err)) call err%clear()
   end subroutine dg_basis_init

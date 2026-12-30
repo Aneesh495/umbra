@@ -4,6 +4,7 @@
 
 module umbra_polynomials
   use umbra_kinds, only: dp, i4
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use umbra_constants, only: EPSILON_DP
   use umbra_error, only: umbra_error_t, UMBRA_SUCCESS, UMBRA_ERR_QUADRATURE_ORDER
   implicit none
@@ -81,33 +82,58 @@ contains
     type(umbra_error_t), intent(inout), optional :: err
 
     integer(i4) :: i, j, k, n
-    real(dp) :: c_i, c_j, sum_val
+    real(dp) :: products(size(nodes)), distance, sum_val
 
     n = size(nodes)
-    if (size(d_mat, 1) /= n .or. size(d_mat, 2) /= n) then
+    if (n < 1 .or. size(d_mat, 1) /= n .or. size(d_mat, 2) /= n) then
       if (present(err)) call err%set(UMBRA_ERR_QUADRATURE_ORDER, &
         "Differentiation matrix dimensions must match node count", "nodal_differentiation_matrix")
       return
     end if
 
+    if (.not. all(ieee_is_finite(nodes))) then
+      if (present(err)) call err%set(UMBRA_ERR_QUADRATURE_ORDER, &
+        "Differentiation nodes must be finite", "nodal_differentiation_matrix")
+      return
+    end if
+
+    ! Evaluate each denominator product once rather than once per matrix entry.
+    ! Preserve the literal product ordering for ordinary spectral nodes.
+    do i = 1, n
+      products(i) = 1.0_dp
+      do k = 1, n
+        if (k == i) cycle
+        distance = nodes(i) - nodes(k)
+        if (.not. ieee_is_finite(distance) .or. abs(distance) <= tiny(1.0_dp)) then
+          if (present(err)) call err%set(UMBRA_ERR_QUADRATURE_ORDER, &
+            "Differentiation nodes must be distinct", "nodal_differentiation_matrix")
+          return
+        end if
+        products(i) = products(i) * distance
+      end do
+      if (.not. ieee_is_finite(products(i)) .or. abs(products(i)) <= tiny(1.0_dp)) then
+        if (present(err)) call err%set(UMBRA_ERR_QUADRATURE_ORDER, &
+          "Unrepresentable differentiation node product", "nodal_differentiation_matrix")
+        return
+      end if
+    end do
+
     do i = 1, n
       sum_val = 0.0_dp
       do j = 1, n
         if (i /= j) then
-          ! Evaluate weight product c_i / c_j
-          c_i = 1.0_dp
-          c_j = 1.0_dp
-          do k = 1, n
-            if (k /= i) c_i = c_i * (nodes(i) - nodes(k))
-            if (k /= j) c_j = c_j * (nodes(j) - nodes(k))
-          end do
-          d_mat(i, j) = (c_i / c_j) / (nodes(i) - nodes(j))
-          sum_val = sum_val + d_mat(i, j)
+          d_mat(i,j) = (products(i) / products(j)) / (nodes(i) - nodes(j))
+          sum_val = sum_val + d_mat(i,j)
         end if
       end do
       ! Negative sum condition ensures constant polynomials have zero derivative
-      d_mat(i, i) = -sum_val
+      d_mat(i,i) = -sum_val
     end do
+    if (.not. all(ieee_is_finite(d_mat))) then
+      if (present(err)) call err%set(UMBRA_ERR_QUADRATURE_ORDER, &
+        "Unrepresentable differentiation matrix", "nodal_differentiation_matrix")
+      return
+    end if
 
     if (present(err)) call err%clear()
   end subroutine nodal_differentiation_matrix

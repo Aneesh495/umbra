@@ -2,6 +2,7 @@
 module test_dg_operators
   use umbra_kinds, only: dp, i4
   use umbra_dg_basis, only: dg_basis_t
+  use umbra_error, only: umbra_error_t, UMBRA_ERR_QUADRATURE_ORDER
   use test_framework, only: test_suite_t, assert_true, assert_close_dp
   implicit none
   private
@@ -15,6 +16,7 @@ contains
     type(dg_basis_t) :: basis
     real(dp), allocatable :: u_nodes(:), du_nodes(:)
     integer(i4) :: i, j, n
+    type(umbra_error_t) :: err
 
     ! Test 1: DG basis initialization at degree N=3 (4 nodes)
     call basis%init(3_i4, use_lobatto=.true.)
@@ -47,6 +49,10 @@ contains
       end do
       call assert_close_dp(suite, du_nodes(i), 2.0_dp, 1.0e-12_dp, "DG linear differentiation = 2.0")
     end do
+
+    call basis%init(0_i4, use_lobatto=.true., err=err)
+    call assert_true(suite, err%code == UMBRA_ERR_QUADRATURE_ORDER .and. basis%order == 3_i4 .and. &
+      basis%num_nodes == 4_i4 .and. size(basis%nodes) == 4, "invalid spectral reinitialization is transactional")
 
     call basis%free()
     deallocate(u_nodes, du_nodes)
