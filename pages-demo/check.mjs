@@ -8,6 +8,22 @@ try{for(const viewport of [{width:1280,height:800},{width:375,height:812}]){cons
  }}assert.equal(await p.locator("#benchmark").textContent(),d.benchmark);
  await p.locator("#spectralStatus").filter({hasText:"order 6"}).waitFor();
  assert.equal(d.spectral.length,305);
+ // Exercise the whole bounded selector domain in the actual browser. The
+ // representative cases below also inspect exact table/plot/download bytes.
+ const all=await p.evaluate(captures=>{
+  const rule=document.getElementById("rule"),order=document.getElementById("order"),power=document.getElementById("power"),status=document.getElementById("spectralStatus");
+  const change=(el,value)=>{el.value=String(value);el.dispatchEvent(new Event("change",{bubbles:true}));};
+  let count=0;
+  for(const c of captures){
+   change(rule,c.rule);change(order,c.order);change(power,c.power);
+   if(order.value!==String(c.order)||power.value!==String(c.power)||!status.textContent.includes("order "+c.order+" · x^"+c.power+" · "+c.nodes.length+" nodes")||document.querySelectorAll("#spectralRows tr").length!==c.nodes.length)throw Error("Selector mismatch "+JSON.stringify([c.rule,c.order,c.power]));
+   const displayed=Array.from(document.querySelectorAll("#spectralRows tr"),tr=>Array.from(tr.cells,td=>Number(td.dataset.value)));
+   if(JSON.stringify(displayed)!==JSON.stringify(c.nodes))throw Error("Native row mismatch "+JSON.stringify([c.rule,c.order,c.power]));
+   count++;
+  }
+  return count;
+ },d.spectral);
+ assert.equal(all,305);
  const cases=[["gl",0,0],["gl",16,16],["lgl",1,0],["lgl",16,16],["gl",6,4],["lgl",8,3]];
  for(const [rule,order,power] of cases){
   await p.locator("#rule").selectOption(rule);
