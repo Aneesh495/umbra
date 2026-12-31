@@ -1,6 +1,7 @@
 !> Unit tests for numerical quadrature and Legendre polynomials
 module test_math_quadrature
   use umbra_kinds, only: dp, i4
+  use umbra_math, only: solve_newton_bisection
   use umbra_quadrature, only: gauss_legendre_nodes_weights, gauss_lobatto_nodes_weights
   use umbra_polynomials, only: legendre_poly_and_deriv, nodal_differentiation_matrix
   use umbra_error, only: umbra_error_t, UMBRA_ERR_QUADRATURE_ORDER
@@ -18,7 +19,7 @@ contains
     real(dp), allocatable :: x_nodes(:), w_weights(:)
     real(dp) :: sum_weights, p_val, dp_val
     integer(i4) :: n, degree, rule, checked
-    real(dp) :: expected, moment
+    real(dp) :: expected, moment, root, small_root
     real(dp) :: duplicate_nodes(3), duplicate_matrix(3,3)
     logical :: exact_moments, valid_rules, clear_status
     type(umbra_error_t) :: err
@@ -99,6 +100,37 @@ contains
     call err%clear()
     call nodal_differentiation_matrix(duplicate_nodes, duplicate_matrix, err)
     call assert_true(suite, err%code == UMBRA_ERR_QUADRATURE_ORDER, "duplicate spectral abscissae rejected")
+
+    call solve_newton_bisection(normal_root, 0.0_dp, 3.0_dp, root, 100_i4, 1.0e-12_dp, err)
+    valid_rules = err%ok() .and. abs(root-sqrt(2.0_dp)) < 2.0e-12_dp
+    call solve_newton_bisection(tiny_root, 0.0_dp, 3.0_dp, small_root, 100_i4, 1.0e-12_dp, err)
+    write(*,'(A,ES24.16,A,ES24.16)') "Bracket root ordinary=", root, " scaled=", small_root
+    valid_rules = valid_rules .and. err%ok() .and. abs(small_root-root) < 2.0e-12_dp
+    call assert_true(suite, valid_rules, "bracketed Newton root invariant under residual scaling")
+
+    call solve_newton_bisection(no_root, 0.0_dp, 3.0_dp, root, 100_i4, 1.0e-12_dp, err)
+    call assert_true(suite, err%failed(), "same-sign subnormal residual product cannot certify a bracket")
   end subroutine run_test_math_quadrature
+
+  subroutine normal_root(x, f, df)
+    real(dp), intent(in) :: x
+    real(dp), intent(out) :: f, df
+    f = x*x-2.0_dp
+    df = 2.0_dp*x
+  end subroutine normal_root
+
+  subroutine tiny_root(x, f, df)
+    real(dp), intent(in) :: x
+    real(dp), intent(out) :: f, df
+    f = 1.0e-200_dp*(x*x-2.0_dp)
+    df = 1.0e-200_dp*2.0_dp*x
+  end subroutine tiny_root
+
+  subroutine no_root(x, f, df)
+    real(dp), intent(in) :: x
+    real(dp), intent(out) :: f, df
+    f = 1.0e-200_dp*(x*x+1.0_dp)
+    df = 1.0e-200_dp*2.0_dp*x
+  end subroutine no_root
 
 end module test_math_quadrature
