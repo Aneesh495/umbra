@@ -3,7 +3,7 @@
 [![Fortran](https://img.shields.io/badge/Fortran-2018-734f96.svg)](https://fortran-lang.org/)
 [![C ABI](https://img.shields.io/badge/C_ABI-ISO_C_Binding-555555.svg)](include/umbra.h)
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB.svg)](bindings/python/)
-[![Unit Tests](https://img.shields.io/badge/Unit_Tests-91%2F89_Passing-brightgreen.svg)](tests/unit/)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-91%2F91_Passing-brightgreen.svg)](tests/unit/)
 [![Acceptance Tests](https://img.shields.io/badge/Acceptance-5%2F5_Passing-brightgreen.svg)](tests/acceptance/)
 [![Negative Controls](https://img.shields.io/badge/Negative_Controls-12%2F12_Verified-brightgreen.svg)](scripts/verify_evidence.py)
 [![Verification](https://img.shields.io/badge/SHA--256-Evidence_Digest-blue.svg)](artifacts/evidence_bundle.json)
