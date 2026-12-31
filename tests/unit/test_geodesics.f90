@@ -96,6 +96,11 @@ contains
     s = stokes_vector_t(1.0_dp,0.5_dp,0.3_dp,0.2_dp)
     call integrate_polarized_transfer_step(s,0.0_dp,0.0_dp,0.0_dp,0.0_dp,1.0e-8_dp,0.0_dp,1.0_dp)
     call assert_close_dp(suite,s%i,exp(-1.0e-8_dp),1.0e-14_dp,"Optically thin absorption is not dropped")
+
+    split = s
+    call integrate_polarized_transfer_step(s,0.0_dp,0.0_dp,0.0_dp,0.0_dp,-1.0_dp,0.0_dp,1.0_dp,err)
+    call assert_true(suite,err%failed(),"Negative scalar absorption rejected by this interface")
+    call assert_true(suite,maxval(abs(s%to_array()-split%to_array())) <= tiny(1.0_dp),"Invalid step leaves state unchanged")
   end subroutine test_polarized_transfer
 
 end module test_geodesics

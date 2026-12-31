@@ -1,6 +1,6 @@
 ! umbra: High-Order Discontinuous Galerkin GRMHD Kernel & Kerr Radiative Transfer
 ! Module: umbra_geodesic_integrator
-! Description: Hamiltonian symplectic 4th-order null geodesic integrator in Kerr curved spacetime.
+! Description: Hamiltonian explicit fourth-order RK null geodesic integrator in Kerr curved spacetime.
 
 module umbra_geodesic_integrator
   use umbra_kinds, only: dp, i4
@@ -92,7 +92,7 @@ contains
   end subroutine geodesic_equations_of_motion
 
   subroutine integrate_geodesic_step_rk4(metric, ray, d_lambda, r_horizon, r_max, err)
-    ! 4th-order Runge-Kutta step with Hamiltonian symplectic projection
+    ! Classical explicit RK4 step; no symplectic projection is performed
     class(spacetime_metric_t), intent(in) :: metric
     type(ray_state_t), intent(inout) :: ray
     real(dp), intent(in) :: d_lambda, r_horizon, r_max

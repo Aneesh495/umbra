@@ -105,7 +105,7 @@ def main():
     else:
         print("  [FAIL] NC-05: Incomplete acceptance suite in evidence bundle")
 
-    # NC-06: Carter Constant Symplectic Drift Bound
+    # NC-06: Carter Constant Trajectory Drift Bound
     benchmarks = {b["name"]: b for b in acc_res.get("benchmarks", [])}
     carter_b = benchmarks.get("kerr_null_geodesic_carter_invariant", {})
     if bounded_metric(carter_b, 0.001):

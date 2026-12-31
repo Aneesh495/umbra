@@ -130,7 +130,7 @@ Radiative transfer through curved spacetime solves the relativistic Boltzmann eq
 ```mermaid
 sequenceDiagram
     participant Camera as Observer Screen (Pinhole Camera)
-    participant Stepper as Symplectic Geodesic Stepper
+    participant Stepper as Explicit RK4 Geodesic Stepper
     participant Metric as Kerr Spacetime Metric
     participant Horizon as Black Hole Horizon / Disk
 
@@ -138,8 +138,8 @@ sequenceDiagram
     loop Integration Step (backward in affine time lambda)
         Stepper->>Metric: Evaluate g^{mu nu} and partial_sigma g^{mu nu}
         Metric-->>Stepper: Return metric and Christoffel connections
-        Stepper->>Stepper: RK4 / DOPRI5 integration step
-        Stepper->>Stepper: Verify Carter Constant Q and H = 0
+        Stepper->>Stepper: Classical RK4 integration step
+        Stepper->>Stepper: Advance canonical Hamilton equations
         alt Ray hits Event Horizon (r <= r_+)
             Stepper-->>Camera: Terminate ray (Black Hole Shadow)
         else Ray escapes to infinity (r >= r_esc)
@@ -155,13 +155,13 @@ $$\frac{dx^\mu}{d\lambda} = \frac{\partial \mathcal{H}}{\partial p_\mu} = g^{\mu
 $$\frac{dp_\mu}{d\lambda} = -\frac{\partial \mathcal{H}}{\partial x^\mu} = -\frac{1}{2} \left( \frac{\partial g^{\alpha\beta}}{\partial x^\mu} \right) p_\alpha p_\beta$$
 
 ### 4.2 Invariant Verification
-Throughout integration, two exact constants of motion are continuously monitored:
+The analytical invariants below are useful diagnostics; the explicit RK4 stepper does not project onto them or preserve the symplectic form:
 1. **Hamiltonian Invariant**:
    $$\mathcal{H} = \frac{1}{2} g^{\mu\nu} p_\mu p_\nu = 0$$
 2. **Carter Constant**:
    $$Q = p_\theta^2 + \cos^2\theta \left( a^2 (E^2 - \mu^2) + \frac{L_z^2}{\sin^2\theta} \right)$$
 
-Trajectory steps that produce $|\Delta Q / Q_0| > 10^{-4}$ or $|\mathcal{H}| > 10^{-6}$ trigger adaptive sub-stepping or are flagged in the verification log.
+The native tests bound Carter drift on their specified trajectory. Adaptive rejection based on those invariants is not implemented by the RK4 step itself.
 
 ---
 
@@ -176,6 +176,21 @@ where:
 - $\alpha$: Synchrotron absorption coefficients
 - $\rho$: Faraday rotation ($\rho_V$) and Faraday conversion ($\rho_Q, \rho_U$) coefficients
 - Tetrad projection transforms fluid-frame polarization tensors into observer celestial polarization angles $\chi = \frac{1}{2} \arctan(U/Q)$.
+
+The current native transfer step implements the restricted constant-coefficient
+system with scalar absorption and Q-U Faraday rotation; the general coupled
+matrix above is a model definition, not a claim of implemented dichroism
+or conversion. Write P = Q + iU, J = j_Q + i j_U, and k = -alpha_I + i rho_V.
+For a step h, P(h) = exp(k h) P(0) + J (exp(k h)-1)/k, with the continuous
+limit h for the source integral when k is zero. I and V obey the same
+affine solution with real rate -alpha_I. A short series for small |k h|
+avoids cancellation in exp(k h)-1. Consequently the thick absorption-only
+limit saturates at the source function j/alpha instead of attenuating
+newly emitted polarization to zero, and two constant-coefficient half
+steps agree with one full step. These are local step guarantees, not a
+general geodesic or varying-coefficient transfer error bound. The native
+test suite checks thick/thin limits, continuous Faraday emission and
+step composition against independent analytic expectations.
 
 ---
 

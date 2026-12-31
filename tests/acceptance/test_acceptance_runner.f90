@@ -41,7 +41,7 @@ program test_acceptance_runner
   call run_acceptance_orszag_tang(div_b_max, all_passed)
 
   ! Acceptance Test 4: Kerr Black Hole Null Geodesic Carter Invariant
-  write(*, '(/, A)') "[Acceptance 4/5] Kerr Black Hole Symplectic Carter Invariant"
+  write(*, '(/, A)') "[Acceptance 4/5] Kerr Black Hole Carter Invariant Drift"
   call run_acceptance_carter(carter_drift, all_passed)
 
   ! Acceptance Test 5: Kerr Shadow Raytracing vs Bardeen Analytic Profile
