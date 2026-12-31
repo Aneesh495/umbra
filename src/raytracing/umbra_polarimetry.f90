@@ -1,11 +1,12 @@
 ! umbra: High-Order Discontinuous Galerkin GRMHD Kernel & Kerr Radiative Transfer
 ! Module: umbra_polarimetry
-! Description: Polarized Stokes vector (I, Q, U, V) transport with Faraday rotation and conversion.
+! Description: Polarized Stokes vector transport with scalar absorption and Q-U Faraday rotation.
 
 module umbra_polarimetry
-  use umbra_kinds, only: dp, i4
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+  use umbra_kinds, only: dp
   use umbra_constants, only: NSTOKES, STOKES_I, STOKES_Q, STOKES_U, STOKES_V
-  use umbra_error, only: umbra_error_t, UMBRA_SUCCESS
+  use umbra_error, only: umbra_error_t, umbra_assert
   implicit none
   private
 
@@ -57,35 +58,60 @@ contains
     angle = 0.5_dp * atan2(this%u, this%q)
   end function stokes_chi
 
+  pure function step_integral(rate, h) result(factor)
+    ! Integral from 0 to h of exp(rate*t) dt. Expand exp(z)-1 close
+    ! to zero, where direct subtraction would erase significant digits.
+    complex(dp), intent(in) :: rate
+    real(dp), intent(in) :: h
+    complex(dp) :: factor, z
+    z = rate * h
+    if (abs(z) < 1.0e-4_dp) then
+      factor = h * (1.0_dp + z * (0.5_dp + z * (1.0_dp/6.0_dp + &
+                 z * (1.0_dp/24.0_dp + z/120.0_dp))))
+    else
+      factor = (exp(z) - 1.0_dp) / rate
+    end if
+  end function step_integral
+
   subroutine integrate_polarized_transfer_step(s, j_i, j_q, j_u, j_v, alpha_i, rho_v, d_lambda, err)
-    ! Formal solution step for polarized transfer equation: dS/dlambda = j - K S
+    ! Exact constant-coefficient affine map for scalar absorption and
+    ! Faraday rotation only. Dichroic absorption and conversion are not
+    ! represented by this interface.
     type(stokes_vector_t), intent(inout) :: s
     real(dp), intent(in) :: j_i, j_q, j_u, j_v, alpha_i, rho_v, d_lambda
     type(umbra_error_t), intent(inout), optional :: err
+    real(dp) :: tau, angle, trans, source_iv, next_i, next_v
+    complex(dp) :: rate, rotation, source_qu, next_qu
 
-    real(dp) :: d_tau, trans, cos_rot, sin_rot, q_rot, u_rot
-
-    d_tau = max(alpha_i * d_lambda, 0.0_dp)
-    trans = exp(-d_tau)
-
-    ! Source integration
-    if (d_tau > 1.0e-6_dp) then
-      s%i = s%i * trans + (j_i / max(alpha_i, 1.0e-30_dp)) * (1.0_dp - trans)
-    else
-      s%i = s%i + j_i * d_lambda
+    if (.not. all(ieee_is_finite([s%i,s%q,s%u,s%v,j_i,j_q,j_u,j_v,alpha_i,rho_v,d_lambda])) .or. &
+        alpha_i < 0.0_dp .or. d_lambda < 0.0_dp) then
+      call umbra_assert(.false., "Polarized transfer requires finite inputs, nonnegative absorption and step", err)
+      return
+    end if
+    tau = alpha_i * d_lambda
+    angle = rho_v * d_lambda
+    if (.not. all(ieee_is_finite([tau,angle]))) then
+      call umbra_assert(.false., "Optical depth or Faraday angle is not representable", err)
+      return
     end if
 
-    ! Faraday rotation in Q-U plane: angle = rho_v * d_lambda
-    cos_rot = cos(rho_v * d_lambda)
-    sin_rot = sin(rho_v * d_lambda)
+    trans = exp(-tau)
+    source_iv = real(step_integral(cmplx(-alpha_i,0.0_dp,kind=dp),d_lambda),kind=dp)
+    next_i = trans*s%i + j_i*source_iv
+    next_v = trans*s%v + j_v*source_iv
+    rate = cmplx(-alpha_i,rho_v,kind=dp)
+    rotation = trans*cmplx(cos(angle),sin(angle),kind=dp)
+    source_qu = step_integral(rate,d_lambda)
+    next_qu = rotation*cmplx(s%q,s%u,kind=dp) + source_qu*cmplx(j_q,j_u,kind=dp)
+    if (.not. all(ieee_is_finite([next_i,real(next_qu,kind=dp),aimag(next_qu),next_v]))) then
+      call umbra_assert(.false., "Polarized transfer output is not representable", err)
+      return
+    end if
 
-    q_rot = s%q * cos_rot - s%u * sin_rot + j_q * d_lambda
-    u_rot = s%q * sin_rot + s%u * cos_rot + j_u * d_lambda
-
-    s%q = q_rot * trans
-    s%u = u_rot * trans
-    s%v = s%v * trans + j_v * d_lambda
-
+    s%i = next_i
+    s%q = real(next_qu,kind=dp)
+    s%u = aimag(next_qu)
+    s%v = next_v
     if (present(err)) call err%clear()
   end subroutine integrate_polarized_transfer_step
 

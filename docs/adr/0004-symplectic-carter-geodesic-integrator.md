@@ -1,7 +1,7 @@
-# ADR 0004: Symplectic Geodesic Integration with Carter Constant Invariants
+# ADR 0004: Hamiltonian Geodesic Integration and Carter Invariant Diagnostics
 
 ## Status
-Accepted
+Accepted as an architectural direction. The current implemented ray step is explicit classical RK4, not symplectic. The invariant projection and adaptive acceptance portions below describe intended behavior, not verified runtime features.
 
 ## Context
 Simulating relativistic radiation from accretion disks and black hole shadow boundaries requires tracing null geodesics ($ds^2 = 0$) backwards in time from a distant observer's camera screen to emission surfaces or horizon interception points.
@@ -24,14 +24,16 @@ We implement a high-order geodesic integration engine using a Hamiltonian formul
 2. **High-Order Integrators**:
    We provide both an embedded Dormand-Prince DOPRI5(4) adaptive stepper for rapid trajectory capture and an explicit 4th-order Runge-Kutta (RK4) stepper.
 3. **Continuous Invariant Auditing**:
-   At every sub-step, the invariant Hamiltonian condition $|g^{\mu\nu} p_\mu p_\nu| < \epsilon_{null}$ and Carter constant conservation $|\Delta Q / Q_0| < 10^{-4}$ are evaluated.
+   The intended audited stepper would evaluate the invariant Hamiltonian condition $|g^{\mu\nu} p_\mu p_\nu| < \epsilon_{null}$ and Carter constant conservation $|\Delta Q / Q_0| < 10^{-4}$ are evaluated.
 4. **Adaptive Horizon Boundary Crossing**:
    Integration steps terminate when the radial coordinate passes inside the outer event horizon $r \le r_+ = M + \sqrt{M^2 - a^2}$ or escapes to infinity $r \ge r_{esc}$.
 
 ## Consequences
 - **Advantages**:
-  - Exact preservation of shadow boundary geometry verified against the analytical Bardeen formula within sub-pixel accuracy.
-  - Phase space conservation prevents photon clustering artifacts near the photon sphere ($r_{ph}$).
+  - The shadow benchmark measures discrepancy against the analytical Bardeen boundary; it is not a proof of exact geometry conservation.
+  - Phase-space conservation is a motivation for a future structure-preserving stepper, not a property of the current explicit RK4 implementation.
   - Unified treatment for both Boyer-Lindquist and Horizon-penetrating Kerr-Schild coordinate systems.
 - **Trade-offs**:
   - Evaluation of Christoffel connection coefficients or metric derivative tensors $\partial_\mu g^{\alpha\beta}$ increases floating-point operation count per ray step.
+
+The signed historical evidence bundle contains a legacy key named carter_constant_symplectic_conservation. Its numeric Carter drift test is a trajectory diagnostic, not proof of symplectic integration. The historical receipt is preserved unchanged.

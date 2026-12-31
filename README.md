@@ -3,7 +3,7 @@
 [![Fortran](https://img.shields.io/badge/Fortran-2018-734f96.svg)](https://fortran-lang.org/)
 [![C ABI](https://img.shields.io/badge/C_ABI-ISO_C_Binding-555555.svg)](include/umbra.h)
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB.svg)](bindings/python/)
-[![Unit Tests](https://img.shields.io/badge/Unit_Tests-78%2F78_Passing-brightgreen.svg)](tests/unit/)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-89%2F89_Passing-brightgreen.svg)](tests/unit/)
 [![Acceptance Tests](https://img.shields.io/badge/Acceptance-5%2F5_Passing-brightgreen.svg)](tests/acceptance/)
 [![Negative Controls](https://img.shields.io/badge/Negative_Controls-12%2F12_Verified-brightgreen.svg)](scripts/verify_evidence.py)
 [![Verification](https://img.shields.io/badge/SHA--256-Evidence_Digest-blue.svg)](artifacts/evidence_bundle.json)
@@ -129,7 +129,7 @@ cmake --build .
 ## Test and Verification Suite
 
 `umbra` includes three verification tiers:
-1. **Unit Test Suite**: 78 granular mathematical and physics assertions across 8 test suites.
+1. **Unit Test Suite**: 89 granular mathematical and physics assertions across 8 test suites.
 2. **Acceptance Test Suite**: Five checks of initial conditions, geodesic invariants, and shadow radius.
 3. **Negative Controls Suite**: 12 checks of evidence digests, physical bounds, and code style.
 
@@ -143,14 +143,14 @@ The test target creates a temporary evidence bundle from the current test output
 
 Expected output:
 ```text
-[1/2] Running Unit Test Suite (78 deterministic assertions)...
+[1/2] Running Unit Test Suite (89 deterministic assertions)...
 [2/2] Running Acceptance Physics Suite (5 integration benchmarks)...
 
 === Running 12 adversarial negative controls verification ===
   [PASS] NC-01: Cryptographic SHA-256 digest signature matches payload exactly
   [PASS] NC-02: Tampered evidence payload successfully flagged and rejected
   [PASS] NC-03: Live source code tree matches bundle digest bit-for-bit
-  [PASS] NC-04: Unit test pass rate is 100% (78/78 assertions)
+  [PASS] NC-04: Unit test pass rate is 100% (89/89 assertions)
   [PASS] NC-05: Acceptance integration pass rate is 100% (5/5 benchmarks)
   [PASS] NC-06: Carter drift within tolerance
   [PASS] NC-07: Magnetic divergence strictly within bound
@@ -283,7 +283,7 @@ umbra/
 │   └── driver/
 │       └── umbra_main.f90    Command-line driver executable
 └── tests/
-    ├── unit/                 78 unit tests across 8 suites
+    ├── unit/                 89 unit tests across 8 suites
     ├── acceptance/           5 acceptance integration benchmarks
     └── negative/             6 kernel defensive control traps
 ```
