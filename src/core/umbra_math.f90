@@ -5,6 +5,7 @@
 module umbra_math
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: EPSILON_DP, TOL_CONVERGENCE, PI, TWO_PI
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use umbra_error, only: umbra_error_t, UMBRA_SUCCESS, UMBRA_ERR_SINGULAR_METRIC, &
                          UMBRA_ERR_CON2PRIM_FAILED
   implicit none
@@ -261,68 +262,98 @@ contains
     type(umbra_error_t), intent(inout), optional :: err
 
     integer(i4) :: iter, max_it
-    real(dp) :: target_tol, x, f, df, dx, dx_old
-    real(dp) :: xl, xh, fl, fh
+    real(dp) :: target_tol, xl, xh, fl, fh, f, df, mid, half_width, proposal, dx
+    logical :: newton_ok
 
     max_it = 80_i4
     if (present(max_iter)) max_it = max_iter
     target_tol = TOL_CONVERGENCE
     if (present(tol)) target_tol = tol
+    root = 0.5_dp*x_min + 0.5_dp*x_max
 
-    call f_df(x_min, fl, df)
-    call f_df(x_max, fh, df)
+    if (.not. all(ieee_is_finite([x_min, x_max, target_tol])) .or. &
+        x_min > x_max .or. target_tol <= 0.0_dp .or. max_it < 1_i4) then
+      if (present(err)) call err%set(UMBRA_ERR_CON2PRIM_FAILED, &
+        "Invalid root bracket or convergence limits", "solve_newton_bisection")
+      return
+    end if
 
-    if (fl * fh > 0.0_dp) then
-      root = 0.5_dp * (x_min + x_max)
+    xl = x_min
+    xh = x_max
+    call f_df(xl, fl, df)
+    call f_df(xh, fh, df)
+    if (.not. all(ieee_is_finite([fl, fh]))) then
+      if (present(err)) call err%set(UMBRA_ERR_CON2PRIM_FAILED, &
+        "Nonfinite root bracket residual", "solve_newton_bisection")
+      return
+    end if
+    if (abs(fl) <= 0.0_dp) then
+      root = xl
+      if (present(err)) call err%clear()
+      return
+    end if
+    if (abs(fh) <= 0.0_dp) then
+      root = xh
+      if (present(err)) call err%clear()
+      return
+    end if
+    ! Multiplying signs can underflow to zero (or overflow) for otherwise
+    ! valid finite residuals. Compare signs directly.
+    if ((fl < 0.0_dp) .eqv. (fh < 0.0_dp)) then
       if (present(err)) call err%set(UMBRA_ERR_CON2PRIM_FAILED, &
         "Root not bracketed in solve_newton_bisection", "solve_newton_bisection")
       return
     end if
 
-    if (fl < 0.0_dp) then
-      xl = x_min
-      xh = x_max
-    else
-      xl = x_max
-      xh = x_min
-    end if
-
-    root = 0.5_dp * (x_min + x_max)
-    dx_old = abs(x_max - x_min)
-    dx = dx_old
-
-    call f_df(root, f, df)
-
     do iter = 1, max_it
-      if (((root - xh)*df - f)*((root - xl)*df - f) > 0.0_dp .or. &
-          abs(2.0_dp*f) > abs(dx_old*df)) then
-        ! Bisect
-        dx_old = dx
-        dx = 0.5_dp * (xh - xl)
-        root = xl + dx
-      else
-        ! Newton-Raphson step
-        dx_old = dx
-        dx = f / df
-        x = root
-        root = root - dx
-        if (abs(x - root) <= EPSILON_DP * max(1.0_dp, abs(root))) then
-          if (present(err)) call err%clear()
-          return
-        end if
+      call f_df(root, f, df)
+      if (.not. ieee_is_finite(f)) then
+        if (present(err)) call err%set(UMBRA_ERR_CON2PRIM_FAILED, &
+          "Nonfinite residual during bracketed solve", "solve_newton_bisection")
+        return
       end if
-
-      if (abs(dx) < target_tol .or. abs(f) < target_tol) then
+      if (abs(f) <= 0.0_dp) then
+        if (present(err)) call err%clear()
+        return
+      end if
+      if ((f < 0.0_dp) .eqv. (fl < 0.0_dp)) then
+        xl = root
+        fl = f
+      else
+        xh = root
+        fh = f
+      end if
+      mid = 0.5_dp*xl + 0.5_dp*xh
+      half_width = 0.5_dp*xh - 0.5_dp*xl
+      ! Convergence is a property of the root coordinate, not the units
+      ! or arbitrary scaling of the residual sample.
+      if (half_width <= max(0.5_dp*target_tol, EPSILON_DP*max(abs(mid),1.0_dp)) .or. &
+          mid <= xl .or. mid >= xh) then
+        root = mid
         if (present(err)) call err%clear()
         return
       end if
 
-      call f_df(root, f, df)
-      if (f < 0.0_dp) then
-        xl = root
-      else
-        xh = root
+      newton_ok = .false.
+      if (ieee_is_finite(df) .and. abs(df) > 0.0_dp) then
+        if (abs(df) >= 1.0_dp) then
+          newton_ok = .true.
+        else
+          newton_ok = abs(f) <= huge(1.0_dp)*abs(df)
+        end if
       end if
+      if (newton_ok) then
+        dx = f/df
+        proposal = root-dx
+        ! Keep proposals away from the endpoints; a rejected step always
+        ! bisects. Both paths preserve guaranteed bracket contraction.
+        if (ieee_is_finite(proposal) .and. &
+            proposal > xl + 0.25_dp*half_width .and. proposal < xh - 0.25_dp*half_width) then
+          root = proposal
+          cycle
+        end if
+      end if
+      root = mid
     end do
 
     if (present(err)) call err%set(UMBRA_ERR_CON2PRIM_FAILED, &
