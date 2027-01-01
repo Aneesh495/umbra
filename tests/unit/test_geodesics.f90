@@ -108,6 +108,7 @@ contains
     ! Test 2: Ray propagates inward toward black hole (r decreases initially)
     call assert_true(suite, ray%x(1) < 20.0_dp, "Null ray propagates inward toward black hole")
     call test_polarized_transfer(suite)
+    call test_polarization_fraction_scale(suite)
     call test_hamiltonian_contraction(suite)
     call test_metric_error_transaction(suite)
     call test_rotating_shadow_measurement(suite)
@@ -342,6 +343,28 @@ contains
     call assert_true(suite,err%failed(),"Negative scalar absorption rejected by this interface")
     call assert_true(suite,maxval(abs(s%to_array()-split%to_array())) <= tiny(1.0_dp),"Invalid step leaves state unchanged")
   end subroutine test_polarized_transfer
+
+  subroutine test_polarization_fraction_scale(suite)
+    type(test_suite_t), intent(inout) :: suite
+    type(stokes_vector_t) :: s
+    real(dp), parameter :: scales(5)=[1.0e-300_dp,1.0e-200_dp,1.0_dp,1.0e200_dp,1.0e300_dp]
+    real(dp) :: fraction
+    integer :: k
+    ! A fixed physical Stokes direction and polarization fraction must
+    ! not depend on the arbitrary intensity unit or common scale.
+    do k=1,size(scales)
+      s=stokes_vector_t(10.0_dp*scales(k),3.0_dp*scales(k),-4.0_dp*scales(k),0.0_dp)
+      fraction=s%linear_polarization_fraction()
+      write(*,'(A,ES22.14,A,ES22.14)') "Stokes scale=",scales(k)," fraction=",fraction
+      call assert_close_dp(suite,fraction,0.5_dp,1.0e-14_dp,"Linear fraction scale invariance")
+    end do
+    s=stokes_vector_t(1.0e300_dp,1.0e-10_dp,0.0_dp,0.0_dp)
+    call assert_true(suite,s%linear_polarization_fraction()>0.0_dp,"Representable tiny linear fraction retained")
+    s=stokes_vector_t(1.0e-300_dp,1.0e300_dp,0.0_dp,0.0_dp)
+    call assert_close_dp(suite,s%linear_polarization_fraction(),1.0_dp,0.0_dp,"Unphysical fraction clipped")
+    s=stokes_vector_t(0.0_dp,0.0_dp,0.0_dp,0.0_dp)
+    call assert_close_dp(suite,s%linear_polarization_fraction(),0.0_dp,0.0_dp,"Zero intensity fraction convention")
+  end subroutine test_polarization_fraction_scale
 
   ! Independent literal inverse-metric derivative contraction.
   subroutine literal_hamiltonian_rhs(metric,x,p,dx,dpdl)
