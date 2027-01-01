@@ -4,7 +4,9 @@
 
 module umbra_quadrature
   use umbra_kinds, only: dp, i4
-  use umbra_constants, only: PI, EPSILON_DP
+  use umbra_constants, only: PI
+  use umbra_polynomials, only: legendre_poly_and_deriv
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use umbra_error, only: umbra_error_t, UMBRA_SUCCESS, UMBRA_ERR_QUADRATURE_ORDER
   implicit none
   private
@@ -22,10 +24,11 @@ contains
     real(dp), dimension(:), intent(out) :: weights
     type(umbra_error_t), intent(inout), optional :: err
 
-    integer(i4) :: i, j, k, m
-    real(dp) :: z, z1, p1, p2, pp
+    integer(i4) :: i, j, m
+    real(dp) :: z, z1, p1, pp
     real(dp), parameter :: tol = 1.0e-15_dp
     integer(i4), parameter :: max_iter = 100_i4
+    logical :: converged
 
     if (n < 1 .or. n > size(nodes) .or. n > size(weights)) then
       if (present(err)) call err%set(UMBRA_ERR_QUADRATURE_ORDER, &
@@ -75,25 +78,31 @@ contains
         do i = 1, m
           ! Initial Chebyshev-Gauss approximation
           z = cos(PI * (real(i, dp) - 0.25_dp) / (real(n, dp) + 0.5_dp))
+          converged = .false.
           do j = 1, max_iter
-            p1 = 1.0_dp
-            p2 = 0.0_dp
-            do k = 1, n
-              ! Bonnet's recurrence relation
-              pp = p2
-              p2 = p1
-              p1 = ((2.0_dp * real(k, dp) - 1.0_dp) * z * p2 - (real(k, dp) - 1.0_dp) * pp) / real(k, dp)
-            end do
-            ! Derivative of P_n(z)
-            pp = real(n, dp) * (z * p1 - p2) / (z * z - 1.0_dp)
+            call legendre_poly_and_deriv(n, z, p1, pp)
+            if (.not. ieee_is_finite(pp) .or. abs(pp) <= tiny(1.0_dp)) exit
             z1 = z
             z = z1 - p1 / pp
-            if (abs(z - z1) <= tol) exit
+            if (abs(z - z1) <= tol) then
+              converged = .true.
+              exit
+            end if
           end do
 
+          if (.not. converged .or. .not. ieee_is_finite(z) .or. abs(z) >= 1.0_dp .or. &
+              .not. ieee_is_finite(pp) .or. abs(pp) <= tiny(1.0_dp)) then
+            if (present(err)) call err%set(UMBRA_ERR_QUADRATURE_ORDER, &
+              "Gauss-Legendre root iteration did not converge", "gauss_legendre_nodes_weights")
+            return
+          end if
+          ! The loop's last derivative belongs to z1, not the accepted z.
+          ! Reevaluate at the actual returned abscissa, including the center.
+          if (i == n+1-i) z = 0.0_dp
+          call legendre_poly_and_deriv(n, z, p1, pp)
           nodes(i) = -z
           nodes(n + 1 - i) = z
-          weights(i) = 2.0_dp / ((1.0_dp - z * z) * pp * pp)
+          weights(i) = 2.0_dp / ((1.0_dp-z)*(1.0_dp+z)*pp*pp)
           weights(n + 1 - i) = weights(i)
         end do
     end select
@@ -108,10 +117,11 @@ contains
     real(dp), dimension(:), intent(out) :: weights
     type(umbra_error_t), intent(inout), optional :: err
 
-    integer(i4) :: i, j, k
-    real(dp) :: z, z1, p, p_prev, p_next, p_deriv2
+    integer(i4) :: i, j
+    real(dp) :: z, z1, p, p_deriv, p_deriv2, denominator, degree_product
     real(dp), parameter :: tol = 1.0e-15_dp
     integer(i4), parameter :: max_iter = 100_i4
+    logical :: converged
 
     if (n < 2 .or. n > size(nodes) .or. n > size(weights)) then
       if (present(err)) call err%set(UMBRA_ERR_QUADRATURE_ORDER, &
@@ -152,35 +162,41 @@ contains
       case default
         nodes(1) = -1.0_dp
         nodes(n) =  1.0_dp
-        weights(1) = 2.0_dp / (real(n * (n - 1), dp))
+        degree_product = real(n,dp)*real(n-1,dp)
+        weights(1) = 2.0_dp / degree_product
         weights(n) = weights(1)
 
         ! Internal nodes are the zeros of P'_{n-1}(x)
         do i = 2, n - 1
           ! Initial guess based on Chebyshev-Lobatto points
           z = -cos(PI * real(i - 1, dp) / real(n - 1, dp))
+          p_deriv2 = 0.0_dp
+          converged = .false.
           do j = 1, max_iter
-            ! Evaluate P_{n-1}(z), P'_{n-1}(z), and P''_{n-1}(z)
-            p_prev = 1.0_dp
-            p = z
-            do k = 2, n - 1
-              p_next = ((2.0_dp * real(k, dp) - 1.0_dp) * z * p - (real(k, dp) - 1.0_dp) * p_prev) / real(k, dp)
-              p_prev = p
-              p = p_next
-            end do
-            ! p is now P_{n-1}(z), p_prev is P_{n-2}(z)
-            ! First derivative: (1-z^2) P'_{n-1} = (n-1)(P_{n-2} - z P_{n-1})
-            ! Second derivative: (1-z^2) P''_{n-1} = 2 z P'_{n-1} - (n-1) n P_{n-1}
-            p_deriv2 = (2.0_dp * z * real(n - 1, dp) * (p_prev - z * p) / (1.0_dp - z * z) &
-                       - real(n * (n - 1), dp) * p) / (1.0_dp - z * z)
-
+            call legendre_poly_and_deriv(n-1, z, p, p_deriv)
+            ! Legendre differential equation gives the second derivative.
+            denominator = (1.0_dp-z)*(1.0_dp+z)
+            if (denominator <= 0.0_dp) exit
+            p_deriv2 = (2.0_dp*z*p_deriv-degree_product*p)/denominator
+            if (.not. ieee_is_finite(p_deriv2) .or. abs(p_deriv2) <= tiny(1.0_dp)) exit
             z1 = z
-            z = z1 - (real(n - 1, dp) * (p_prev - z * p) / (1.0_dp - z * z)) / p_deriv2
-            if (abs(z - z1) <= tol) exit
+            z = z1 - p_deriv/p_deriv2
+            if (abs(z - z1) <= tol) then
+              converged = .true.
+              exit
+            end if
           end do
+          if (.not. converged .or. .not. ieee_is_finite(z) .or. abs(z) >= 1.0_dp .or. &
+              .not. ieee_is_finite(p_deriv2) .or. abs(p_deriv2) <= tiny(1.0_dp)) then
+            if (present(err)) call err%set(UMBRA_ERR_QUADRATURE_ORDER, &
+              "Gauss-Lobatto root iteration did not converge", "gauss_lobatto_nodes_weights")
+            return
+          end if
+          if (i == n+1-i) z = 0.0_dp
+          call legendre_poly_and_deriv(n-1, z, p, p_deriv)
           nodes(i) = z
-          ! Weight formula: w_i = 2 / (n(n-1) [P_{n-1}(x_i)]^2)
-          weights(i) = 2.0_dp / (real(n * (n - 1), dp) * p * p)
+          ! Weight formula evaluated at the actual returned point.
+          weights(i) = 2.0_dp / (degree_product*p*p)
         end do
     end select
 

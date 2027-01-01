@@ -49,3 +49,9 @@ comparisons), retaining the existing quadrature moment and DG tests.
 The claim is scoped to these bounded polynomial orders and endpoint
 accuracy; it does not establish a bound for arbitrary large degree,
 a new quadrature rule, or a speed improvement.
+
+## Quadrature weights at the accepted root
+
+For Gauss-Legendre, Newton advances z with P_n(z)/P'_n(z); the accepted node is the *updated* z. The weight 2/((1-z)(1+z) P'_n(z)^2) requires the derivative at that point. Reusing the derivative from the previous Newton iterate creates inconsistent node/weight pairs even when the Newton step meets the absolute tolerance. For Lobatto, the interior root solves P'_{n-1}(z)=0; the Legendre differential equation yields P'' and the weight is 2/(n(n-1) P_{n-1}(z)^2). Both evaluate the differentiated recurrence at the accepted node; exact odd-order centers are zero and iteration failures are reported through the existing structured error. The product (1-z)(1+z) avoids the extra rounding/cancellation of 1-z² near endpoints.
+
+The 20-point fixture compares the positive-half weights against [NIST DLMF Table 3.5.3](https://dlmf.nist.gov/3.5.T3), independent of the implementation, in addition to existing moment and positivity checks. The old implementation's maximum relative error was 8.75e-14, despite passing aggregate moments. This does not establish accuracy at arbitrarily large quadrature orders or complete GRMHD convergence.
