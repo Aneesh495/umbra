@@ -22,6 +22,7 @@ module umbra_bench_kerr_shadow
     integer(i4) :: step_limit=0
     real(dp) :: requested_step=0.0_dp
     integer(kind=8) :: accepted_steps=0
+    integer(kind=8) :: reduced_steps=0
   end type
 
   real(dp), parameter :: SCHWARZSCHILD_SHADOW_R = 5.196152422706632_dp ! 3 * sqrt(3)
@@ -210,7 +211,8 @@ contains
 
   !> Evaluates numerical ray-traced Kerr shadow vs analytic boundary
   !> Returns maximum absolute error and logical verification flag
-  subroutine verify_kerr_shadow_benchmark(spin, inclination_deg, camera_res, tol, max_error, passed, profile, step_size)
+  subroutine verify_kerr_shadow_benchmark(spin, inclination_deg, camera_res, tol, max_error, passed, &
+      profile, step_size, local_tolerance)
     real(dp), intent(in) :: spin
     real(dp), intent(in) :: inclination_deg
     integer(i4), intent(in) :: camera_res
@@ -218,7 +220,7 @@ contains
     real(dp), intent(out) :: max_error
     logical, intent(out) :: passed
     type(shadow_benchmark_profile_t), intent(out), optional :: profile
-    real(dp), intent(in), optional :: step_size
+    real(dp), intent(in), optional :: step_size, local_tolerance
 
     type(camera_t) :: camera
     type(kerr_bl_metric_t) :: metric
@@ -243,6 +245,9 @@ contains
     if(present(step_size))then
       if(.not.ieee_is_finite(step_size).or.step_size<0.025_dp.or.step_size>0.1_dp)return
       d_lambda=step_size
+    end if
+    if(present(local_tolerance))then
+      if(.not.ieee_is_finite(local_tolerance).or.local_tolerance<=0.0_dp)return
     end if
     ! Allow an escaping ray to travel from r=100 through periapsis to r=200.
     ! An unresolved ray is not evidence of either capture or escape.
@@ -271,14 +276,18 @@ contains
           return
         end if
         do step_idx = 1, max_steps
-          call integrate_geodesic_step_guarded(metric, ray, d_lambda, r_horiz, r_escape, accepted_step, err_status)
+          call integrate_geodesic_step_guarded(metric, ray, d_lambda, r_horiz, r_escape, accepted_step, &
+              err_status, local_tolerance)
           if (err_status%failed()) then
             if(present(profile))profile%failed=profile%failed+1
             max_error=huge(1.0_dp); passed=.false.
             call camera%free()
             return
           end if
-          if(present(profile))profile%accepted_steps=profile%accepted_steps+1
+          if(present(profile))then
+            profile%accepted_steps=profile%accepted_steps+1
+            if(accepted_step<d_lambda)profile%reduced_steps=profile%reduced_steps+1
+          end if
           if (ray%terminated) exit
         end do
         if (.not.ray%terminated.or.(.not.ray%captured_by_horizon.and..not.ray%escaped_to_infinity)) then
