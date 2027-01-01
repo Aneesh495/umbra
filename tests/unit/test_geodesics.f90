@@ -144,8 +144,9 @@ contains
         "controlled radial ray matches independent Schwarzschild null solution")
     ray=before
     call integrate_geodesic_step_guarded(metric,ray,1.0_dp,2.01_dp,200.0_dp,accepted,err,-1.0_dp)
-    call assert_true(suite,err%failed().and.accepted==0.0_dp.and. &
-        all(ray%x==before%x).and.all(ray%p==before%p).and.ray%affine_lambda==before%affine_lambda, &
+    call assert_true(suite,err%failed().and.abs(accepted)<=tiny(1.0_dp).and. &
+        maxval(abs(ray%x-before%x))<=tiny(1.0_dp).and.maxval(abs(ray%p-before%p))<=tiny(1.0_dp).and. &
+        abs(ray%affine_lambda-before%affine_lambda)<=tiny(1.0_dp), &
         "invalid local tolerance does not mutate ray")
     ! Exercise the actual camera/trace path with opt-in local error control.
     call verify_kerr_shadow_benchmark(0.5_dp,60.0_dp,8_i4,2.0_dp,discrepancy,passed, &
