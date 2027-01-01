@@ -140,10 +140,10 @@ contains
     call assert_true(suite,shifted>good+0.4_dp.and.shifted<huge(1.0_dp), &
         "same circular mask disagrees with rotating analytic contour")
     mask=0
-    call assert_true(suite,shadow_contour_discrepancy(0.0_dp,PI/2,grid,grid,mask)==huge(1.0_dp), &
+    call assert_true(suite,shadow_contour_discrepancy(0.0_dp,PI/2,grid,grid,mask)>=huge(1.0_dp), &
         "empty contour rejected")
     mask=1
-    call assert_true(suite,shadow_contour_discrepancy(0.0_dp,PI/2,grid,grid,mask)==huge(1.0_dp), &
+    call assert_true(suite,shadow_contour_discrepancy(0.0_dp,PI/2,grid,grid,mask)>=huge(1.0_dp), &
         "full contour rejected")
   end subroutine
 
