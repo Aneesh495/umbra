@@ -14,7 +14,7 @@ module umbra_c
   use umbra_riemann_llf, only: riemann_solve_llf
   use umbra_riemann_hll, only: riemann_solve_hll
   use umbra_riemann_hlld, only: riemann_solve_hlld
-  use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4
+  use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4, integrate_geodesic_step_guarded
   use umbra_camera, only: camera_t
   use umbra_bench_kerr_shadow, only: kerr_shadow_boundary_analytic, kerr_shadow_radius_schwarzschild
   use umbra_error, only: umbra_error_t, UMBRA_SUCCESS
@@ -291,7 +291,7 @@ contains
     type(kerr_bl_metric_t) :: metric
     type(ray_state_t) :: ray
     type(umbra_error_t) :: err
-    real(dp) :: r_horiz, r_escape, d_obs, d_lam
+    real(dp) :: r_horiz, r_escape, d_obs, d_lam, accepted_step
     integer(i4) :: ix, iy, step_idx, max_steps
 
     metric%mass = 1.0_dp
@@ -309,9 +309,19 @@ contains
 
     do iy = 1, int(npix_y, i4)
       do ix = 1, int(npix_x, i4)
-        call camera%spawn_ray(ix, iy, metric, ray)
+        call camera%spawn_ray(ix, iy, metric, ray, err)
+        if (err%failed()) then
+          mask_out = -1_c_int32_t
+          call camera%free()
+          return
+        end if
         do step_idx = 1, max_steps
-          call integrate_geodesic_step_rk4(metric, ray, d_lam, r_horiz, r_escape, err)
+          call integrate_geodesic_step_guarded(metric, ray, d_lam, r_horiz, r_escape, accepted_step, err)
+          if (err%failed()) then
+            mask_out = -1_c_int32_t
+            call camera%free()
+            return
+          end if
           if (ray%terminated) exit
         end do
         if (ray%captured_by_horizon) then

@@ -20,7 +20,7 @@ class BlackHoleRaytracer:
     def render_shadow_mask(self, resolution: int = 64) -> np.ndarray:
         """
         Renders a binary shadow mask array of shape (resolution, resolution).
-        1 indicates photon capture by the event horizon; 0 indicates escape to infinity.
+        1 indicates the exterior capture cutoff was reached; 0 means not captured within the trace budget.
         """
         if resolution <= 0:
             raise ValueError("shadow mask requires a positive resolution")
@@ -35,6 +35,8 @@ class BlackHoleRaytracer:
                 resolution,
                 mask
             )
+            if np.any(mask < 0):
+                raise RuntimeError("native ray tracing failed before producing a complete mask")
             return mask
 
         # High-precision geometric analytic fallback

@@ -23,7 +23,7 @@ module umbra_geodesic_integrator
 
   public :: geodesic_hamiltonian
   public :: geodesic_equations_of_motion
-  public :: integrate_geodesic_step_rk4
+  public :: integrate_geodesic_step_rk4, integrate_geodesic_step_guarded
 
 contains
 
@@ -173,5 +173,41 @@ contains
     end if
 
   end subroutine integrate_geodesic_step_rk4
+
+  ! Recover a usable exterior step when a fixed RK4 trial samples a
+  ! forbidden coordinate region. All rejected trials are atomic. A failure
+  ! is never a capture flag; only an accepted endpoint reaches the cutoff.
+  subroutine integrate_geodesic_step_guarded(metric, ray, requested, r_horizon, r_max, accepted, err)
+    class(spacetime_metric_t), intent(in) :: metric
+    type(ray_state_t), intent(inout) :: ray
+    real(dp), intent(in) :: requested, r_horizon, r_max
+    real(dp), intent(out) :: accepted
+    type(umbra_error_t), intent(inout), optional :: err
+    type(umbra_error_t) :: status, first
+    real(dp) :: trial
+    integer(i4) :: attempt
+
+    accepted = 0.0_dp
+    if (ray%terminated) then
+      if (present(err)) call err%clear()
+      return
+    end if
+    trial = requested
+    do attempt = 0, 20
+      call integrate_geodesic_step_rk4(metric, ray, trial, r_horizon, r_max, status)
+      if (status%ok()) then
+        accepted = trial
+        if (present(err)) call err%clear()
+        return
+      end if
+      if (status%code /= UMBRA_ERR_HORIZON_PENETRATED) then
+        call umbra_forward_error(status, err)
+        return
+      end if
+      if (attempt == 0) first = status
+      trial = 0.5_dp * trial
+    end do
+    call umbra_forward_error(first, err)
+  end subroutine integrate_geodesic_step_guarded
 
 end module umbra_geodesic_integrator

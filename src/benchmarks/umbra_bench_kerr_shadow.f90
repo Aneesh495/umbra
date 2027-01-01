@@ -4,7 +4,7 @@ module umbra_bench_kerr_shadow
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: PI
   use umbra_camera, only: camera_t
-  use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4
+  use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_guarded
   use umbra_kerr_bl, only: kerr_bl_metric_t
   use umbra_error, only: umbra_error_t
   implicit none
@@ -106,7 +106,7 @@ contains
     type(ray_state_t) :: ray
     type(umbra_error_t) :: err_status
     integer(i4), allocatable :: shadow_mask(:,:)
-    real(dp) :: fov_m, d_obs_m, r_horiz, r_escape, d_lambda
+    real(dp) :: fov_m, d_obs_m, r_horiz, r_escape, d_lambda, accepted_step
     integer(i4) :: ix, iy, step_idx, max_steps
     real(dp) :: alpha_val, beta_val, r_impact, r_exact, err_val
 
@@ -127,8 +127,18 @@ contains
     do iy = 1, camera_res
       do ix = 1, camera_res
         call camera%spawn_ray(ix, iy, metric, ray, err_status)
+        if (err_status%failed()) then
+          max_error=huge(1.0_dp); passed=.false.
+          call camera%free()
+          return
+        end if
         do step_idx = 1, max_steps
-          call integrate_geodesic_step_rk4(metric, ray, d_lambda, r_horiz, r_escape, err_status)
+          call integrate_geodesic_step_guarded(metric, ray, d_lambda, r_horiz, r_escape, accepted_step, err_status)
+          if (err_status%failed()) then
+            max_error=huge(1.0_dp); passed=.false.
+            call camera%free()
+            return
+          end if
           if (ray%terminated) exit
         end do
         if (ray%captured_by_horizon) then
@@ -137,6 +147,11 @@ contains
       end do
     end do
 
+    if (all(shadow_mask == 0) .or. all(shadow_mask == 1)) then
+      max_error=huge(1.0_dp); passed=.false.
+      call camera%free()
+      return
+    end if
     max_error = 0.0_dp
     passed = .true.
 

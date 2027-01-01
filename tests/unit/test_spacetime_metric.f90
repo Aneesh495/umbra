@@ -4,7 +4,7 @@ module test_spacetime_metric
   use umbra_constants, only: PI
   use umbra_error, only: umbra_error_t, UMBRA_ERR_HORIZON_PENETRATED
   use umbra_camera, only: camera_t
-  use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4
+  use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4, integrate_geodesic_step_guarded
   use umbra_radiative_transfer, only: render_black_hole_shadow
   use umbra_metric_base, only: metric_3p1_t
   use umbra_minkowski, only: minkowski_metric_t
@@ -71,9 +71,9 @@ contains
     type(umbra_error_t) :: err
     type(camera_t) :: camera
     type(ray_state_t) :: ray, before
-    real(dp) :: r_plus, offsets(3), x(0:3)
+    real(dp) :: r_plus, offsets(3), x(0:3), accepted_step
     integer(i4) :: i, outcome(3), spawn_outcome, render_outcome, rk_outcome
-    logical :: valid_metric, valid_spawn, unchanged, image_preserved, valid_render
+    logical :: valid_metric, valid_spawn, unchanged, image_preserved, valid_render, recovered
 
     r_plus = kerr%horizon_outer()
     offsets = [-0.1_dp, 0.0_dp, 1.0e-5_dp]
@@ -104,6 +104,18 @@ contains
                 abs(ray%affine_lambda-before%affine_lambda) <= 0.0_dp .and. &
                 (ray%terminated .eqv. before%terminated)
 
+    ray=before
+    recovered=.true.
+    do i=1,100
+      call integrate_geodesic_step_guarded(kerr, ray, 0.1_dp, r_plus+0.01_dp, 20.0_dp, accepted_step, err)
+      if (err%failed() .or. accepted_step <= 0.0_dp .or. accepted_step > 0.1_dp) then
+        recovered=.false.
+        exit
+      end if
+      if (ray%terminated) exit
+    end do
+    recovered=recovered .and. ray%captured_by_horizon .and. ray%x(1) <= r_plus+0.01_dp
+
     call camera%init(6.0_dp, 90.0_dp, 1.0_dp, 1_i4, 1_i4, err)
     camera%intensity_map = -1.0_dp
     call render_black_hole_shadow(camera, kerr, 2.3e11_dp, r_plus+0.01_dp, 20.0_dp, 0.001_dp, 1_i4, err)
@@ -120,6 +132,7 @@ contains
     call assert_true(suite, rk_outcome == UMBRA_ERR_HORIZON_PENETRATED, "real BL RK4 stage cannot cross domain")
     call assert_true(suite, unchanged, "failed real BL RK4 stage does not mutate ray")
     call assert_true(suite, valid_render, "valid exterior render replaces previous image")
+    call assert_true(suite, recovered, "bounded guarded retry reaches the requested exterior cutoff")
   end subroutine test_kerr_bl_domain
 
 end module test_spacetime_metric
