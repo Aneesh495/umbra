@@ -2,7 +2,7 @@
 module test_geodesics
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: PI
-  use umbra_bench_kerr_shadow, only: verify_kerr_shadow_benchmark, shadow_contour_discrepancy
+  use umbra_bench_kerr_shadow, only: verify_kerr_shadow_benchmark, shadow_contour_discrepancy, kerr_shadow_boundary_analytic
   use umbra_kerr_bl, only: kerr_bl_metric_t
   use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4, geodesic_hamiltonian, &
                                       geodesic_equations_of_motion
@@ -110,6 +110,7 @@ contains
     call test_hamiltonian_contraction(suite)
     call test_metric_error_transaction(suite)
     call test_rotating_shadow_measurement(suite)
+    call test_visible_shadow_curve(suite)
   end subroutine run_test_geodesics
 
 
@@ -145,6 +146,23 @@ contains
     mask=1
     call assert_true(suite,shadow_contour_discrepancy(0.0_dp,PI/2,grid,grid,mask)>=huge(1.0_dp), &
         "full contour rejected")
+  end subroutine
+
+  subroutine test_visible_shadow_curve(suite)
+    type(test_suite_t), intent(inout) :: suite
+    real(dp) :: a(81),b(81),lower(81),am(81),bm(81),lm(81),measured
+    logical :: passed
+    call kerr_shadow_boundary_analytic(0.7_dp,PI/3,81_i4,a,b,lower)
+    call kerr_shadow_boundary_analytic(-0.7_dp,PI/3,81_i4,am,bm,lm)
+    write(*,'(A,I0)') "inclined curve interior zero/negative samples=",count(b(2:80)<=0.0_dp)
+    call assert_true(suite,all(b(2:80)>0.0_dp), &
+        "inclined visible curve excludes invisible photon orbits rather than zero chords")
+    call assert_true(suite,abs(b(1))+abs(b(81))<1.0e-7_dp.and.maxval(abs(lower+b))<1.0e-12_dp, &
+        "visible curve has two equatorial screen endpoints and mirrored lower arc")
+    call assert_true(suite,maxval(abs(a+am))<1.0e-10_dp.and.maxval(abs(b-bm))<1.0e-10_dp, &
+        "spin reversal mirrors the visible curve")
+    call verify_kerr_shadow_benchmark(0.5_dp,60.0_dp,16_i4,1.0_dp,measured,passed)
+    write(*,'(A,ES22.14,A,L1)') "rotating 16px measured error=",measured," passed=",passed
   end subroutine
 
   subroutine test_metric_error_transaction(suite)
