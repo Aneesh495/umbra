@@ -180,6 +180,7 @@ contains
     integer(i4) :: captured32,escaped32
     integer :: i,n
     logical :: passed
+    captured32=-1;escaped32=-1
     do i=1,3
       n=resolutions(i)
       pitch=16.0_dp/real(n,dp)
