@@ -19,7 +19,10 @@ contains
     real(dp), allocatable :: x_nodes(:), w_weights(:)
     real(dp) :: sum_weights, p_val, dp_val
     integer(i4) :: n, degree, rule, checked
-    real(dp) :: expected, moment, root, small_root
+    real(dp) :: expected, moment, root, small_root, max_deriv_error
+    real(dp), parameter :: endpoint_controls(9) = [1.0_dp-1.0e-8_dp, 1.0_dp-1.0e-10_dp, &
+        1.0_dp-1.0e-12_dp, -1.0_dp+1.0e-8_dp, -1.0_dp+1.0e-10_dp, &
+        -1.0_dp+1.0e-12_dp, 1.0_dp, -1.0_dp, 0.25_dp]
     real(dp) :: duplicate_nodes(3), duplicate_matrix(3,3)
     logical :: exact_moments, valid_rules, clear_status
     type(umbra_error_t) :: err
@@ -53,6 +56,21 @@ contains
     ! Test 5: Legendre polynomial derivative at x=0 for P_2(x)=(3x^2-1)/2 => P'_2(0) = 0
     call legendre_poly_and_deriv(2_i4, 0.0_dp, p_val, dp_val)
     call assert_close_dp(suite, dp_val, 0.0_dp, 1.0e-14_dp, "Legendre P'_2(0) = 0")
+    ! The independent finite polynomial expansion is well conditioned at
+    ! these low orders. The quotient by (1-x*x) is not near an endpoint.
+    max_deriv_error = 0.0_dp
+    checked = 0
+    do n = 2, 8
+      do degree = 1, size(endpoint_controls)
+        call legendre_poly_and_deriv(n, endpoint_controls(degree), p_val, dp_val)
+        expected = literal_legendre_derivative(n, endpoint_controls(degree))
+        max_deriv_error = max(max_deriv_error, abs(dp_val-expected))
+        checked = checked + 1
+      end do
+    end do
+    write(*,'(A,ES24.16)') "Legendre endpoint derivative max absolute error=", max_deriv_error
+    call assert_true(suite, checked == 63 .and. max_deriv_error < 5.0e-12_dp, &
+      "63 independent near-endpoint Legendre derivatives")
     ! Independent moment identities across the supported low and high orders.
     exact_moments = .true.
     valid_rules = .true.
@@ -111,6 +129,30 @@ contains
     call solve_newton_bisection(no_root, 0.0_dp, 3.0_dp, root, 100_i4, 1.0e-12_dp, err)
     call assert_true(suite, err%failed(), "same-sign subnormal residual product cannot certify a bracket")
   end subroutine run_test_math_quadrature
+
+  pure function factorial_real(n) result(v)
+    integer(i4), intent(in) :: n
+    real(dp) :: v
+    integer(i4) :: i
+    v = 1.0_dp
+    do i = 2, n
+      v = v*real(i,dp)
+    end do
+  end function factorial_real
+
+  pure function literal_legendre_derivative(n,x) result(v)
+    integer(i4), intent(in) :: n
+    real(dp), intent(in) :: x
+    real(dp) :: v, coefficient
+    integer(i4) :: k, power
+    v = 0.0_dp
+    do k = 0, (n-1)/2
+      power = n-2*k
+      coefficient = (-1.0_dp)**k*factorial_real(2*n-2*k)/ &
+        (2.0_dp**n*factorial_real(k)*factorial_real(n-k)*factorial_real(power))
+      v = v + coefficient*real(power,dp)*x**(power-1)
+    end do
+  end function literal_legendre_derivative
 
   subroutine normal_root(x, f, df)
     real(dp), intent(in) :: x

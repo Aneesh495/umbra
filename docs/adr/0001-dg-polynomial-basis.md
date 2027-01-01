@@ -25,3 +25,27 @@ We adopt a Nodal Discontinuous Galerkin (DG) method using Legendre-Gauss-Lobatto
 - **Trade-offs**:
   - Severe Courant-Friedrichs-Lewy (CFL) time step restriction proportional to $1 / (2k + 1)$ for polynomial order $k$.
   - Strong shocks can trigger Gibbs phenomena unless bounded by robust limiters and physical entropy floors.
+
+## Endpoint-stable Legendre derivatives
+
+Bonnet's recurrence for degree k is
+
+`k P_k = (2k-1) x P_{k-1} - (k-1) P_{k-2}`.
+
+Differentiating the same recurrence gives
+
+`k P'_k = (2k-1) (P_{k-1} + x P'_{k-1}) - (k-1) P'_{k-2}`,
+
+with P_0=1, P_1=x, P'_0=0 and P'_1=1. The Fortran kernel advances values
+and derivatives together, in O(k) time and constant scratch storage.
+Unlike the quotient identity involving 1-x², this recurrence does not
+subtract nearly equal polynomials and then divide by a vanishing
+denominator near either spectral endpoint. It also handles exactly ±1
+without a tolerance-based discontinuous branch.
+
+The independent regression evaluates the finite coefficient expansion
+of P'_n for orders 2–8 at nine interior and endpoint controls (63
+comparisons), retaining the existing quadrature moment and DG tests.
+The claim is scoped to these bounded polynomial orders and endpoint
+accuracy; it does not establish a bound for arbitrary large degree,
+a new quadrature rule, or a speed improvement.

@@ -26,6 +26,7 @@ contains
 
     integer(i4) :: k
     real(dp) :: p_prev, p_curr, p_next
+    real(dp) :: deriv_prev, deriv_curr, deriv_next
 
     if (n == 0) then
       p = 1.0_dp
@@ -39,21 +40,23 @@ contains
 
     p_prev = 1.0_dp
     p_curr = x
+    deriv_prev = 0.0_dp
+    deriv_curr = 1.0_dp
 
+    ! Differentiate Bonnet's recurrence directly. The same recurrence works
+    ! at and near either endpoint without (P_{n-1}-x P_n)/(1-x*x).
     do k = 2, n
       p_next = ((2.0_dp * real(k, dp) - 1.0_dp) * x * p_curr - (real(k, dp) - 1.0_dp) * p_prev) / real(k, dp)
+      deriv_next = ((2.0_dp*real(k,dp)-1.0_dp)*(p_curr+x*deriv_curr) - &
+                    (real(k,dp)-1.0_dp)*deriv_prev)/real(k,dp)
       p_prev = p_curr
       p_curr = p_next
+      deriv_prev = deriv_curr
+      deriv_curr = deriv_next
     end do
 
     p = p_curr
-    if (abs(x * x - 1.0_dp) > 1.0e-14_dp) then
-      dp_dx = real(n, dp) * (p_prev - x * p) / (1.0_dp - x * x)
-    else if (x > 0.0_dp) then
-      dp_dx = 0.5_dp * real(n * (n + 1), dp)
-    else
-      dp_dx = 0.5_dp * real(n * (n + 1), dp) * (-1.0_dp)**(n - 1)
-    end if
+    dp_dx = deriv_curr
   end subroutine legendre_poly_and_deriv
 
   pure function lagrange_interpolant(i, x, nodes) result(val)
