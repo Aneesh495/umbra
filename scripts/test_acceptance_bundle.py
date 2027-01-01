@@ -20,7 +20,7 @@ class AcceptanceBundleTests(unittest.TestCase):
                        "orszag_tang_initial_divergence": 0, "carter_drift": 0,
                        "shadow_discrepancy": 0}
             outputs = [(0, "OVERALL RESULT: 238 tests (238 passed, 0 failed)\n"
-                           "OVERALL RESULT: 238 tests (221 passed, 1 failed)\n", "", 0),
+                           "OVERALL RESULT: 238 tests (237 passed, 1 failed)\n", "", 0),
                        (0, "".join(f"METRIC {key} {value}\n" for key, value in metrics.items()), "", 0)]
             with patch("run_acceptance.run_command", side_effect=outputs), \
                  patch.object(sys, "argv", ["run_acceptance.py", "--output", str(path)]), \
