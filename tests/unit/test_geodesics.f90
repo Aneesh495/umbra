@@ -2,6 +2,7 @@
 module test_geodesics
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: PI
+  use umbra_bench_kerr_shadow, only: verify_kerr_shadow_benchmark
   use umbra_kerr_bl, only: kerr_bl_metric_t
   use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4, geodesic_hamiltonian, &
                                       geodesic_equations_of_motion
@@ -108,8 +109,20 @@ contains
     call test_polarized_transfer(suite)
     call test_hamiltonian_contraction(suite)
     call test_metric_error_transaction(suite)
+    call test_rotating_shadow_measurement(suite)
   end subroutine run_test_geodesics
 
+
+  subroutine test_rotating_shadow_measurement(suite)
+    type(test_suite_t), intent(inout) :: suite
+    real(dp) :: measured
+    logical :: passed
+    ! Very coarse pixels cannot establish a 0.1M bound by fiat.
+    call verify_kerr_shadow_benchmark(0.5_dp,60.0_dp,8_i4,0.1_dp,measured,passed)
+    write(*,'(A,ES22.14,A,L1)') "rotating shadow measured error=",measured," passed=",passed
+    call assert_true(suite,.not.passed.and.measured>0.1_dp, &
+        "coarse rotating shadow does not certify hardcoded tenth-mass accuracy")
+  end subroutine
 
   subroutine test_metric_error_transaction(suite)
     type(test_suite_t), intent(inout) :: suite
