@@ -1,8 +1,9 @@
 !> Unit tests for spacetime metrics and 3+1 ADM decompositions
 module test_spacetime_metric
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: PI
-  use umbra_error, only: umbra_error_t, UMBRA_ERR_HORIZON_PENETRATED
+  use umbra_error, only: umbra_error_t, UMBRA_ERR_HORIZON_PENETRATED, UMBRA_ERR_SINGULAR_METRIC
   use umbra_camera, only: camera_t
   use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4, integrate_geodesic_step_guarded
   use umbra_radiative_transfer, only: render_black_hole_shadow
@@ -65,7 +66,64 @@ contains
     call assert_true(suite, m%sqrt_det_gamma > 0.0_dp, "Kerr-Schild horizon sqrt_det_gamma > 0")
     call test_kerr_bl_domain(suite, kerr)
     call test_metric_derivative_scale(suite,schw)
+    call test_schwarzschild_domain(suite)
   end subroutine run_test_spacetime_metric
+
+  subroutine test_schwarzschild_domain(suite)
+    type(test_suite_t), intent(inout) :: suite
+    type(schwarzschild_metric_t) :: schw
+    type(umbra_error_t) :: err
+    type(metric_3p1_t) :: m
+    type(ray_state_t) :: ray,before
+    real(dp) :: x(0:3), dg(0:3,0:3,0:3), f
+    integer :: i
+    real(dp), parameter :: radii(3)=[1.9_dp,2.0_dp,2.0000005_dp]
+    real(dp), parameter :: throat(3)=[0.4999995_dp,0.5_dp,0.5000005_dp]
+    real(dp), parameter :: sheets(2)=[0.25_dp,1.0_dp]
+    schw%mass=1.0_dp
+    do i=1,3
+      x=[0.0_dp,radii(i),PI/2.0_dp,0.0_dp]
+      call schw%eval(x,m,err)
+      print *, "Schwarzschild standard domain",x(1),err%code
+      call assert_true(suite,err%code==UMBRA_ERR_HORIZON_PENETRATED,"standard interior/horizon/margin rejected")
+    end do
+    x(1)=4.0_dp;call schw%eval(x,m,err)
+    call assert_true(suite,err%ok(),"valid exterior clears prior status")
+    call assert_close_dp(suite,m%g_down(1,1)*m%g_up(1,1),1.0_dp,1.0e-13_dp,"exterior radial inverse identity")
+
+    ! Center is valid but the stencil's outer negative sample is forbidden.
+    x(1)=2.000015_dp;call compute_metric_derivatives(schw,x,dg,err)
+    call assert_true(suite,err%code==UMBRA_ERR_HORIZON_PENETRATED,"failed stencil forwards original horizon error")
+    call assert_close_dp(suite,maxval(abs(dg)),0.0_dp,0.0_dp,"failed stencil publishes no partial derivative")
+
+    ! An ingoing E=1 radial null ray must not mutate when an RK4 stage
+    ! crosses the standard chart's exterior boundary.
+    ray%x=[0.0_dp,2.02_dp,PI/2.0_dp,0.0_dp]
+    f=1.0_dp-2.0_dp/ray%x(1);ray%p=[-1.0_dp,-1.0_dp/f,0.0_dp,0.0_dp]
+    before=ray
+    call integrate_geodesic_step_rk4(schw,ray,0.1_dp,2.01_dp,100.0_dp,err)
+    call assert_true(suite,err%code==UMBRA_ERR_HORIZON_PENETRATED,"Schwarzschild RK4 stage rejects horizon crossing")
+    call assert_true(suite,maxval(abs(ray%x-before%x))<=0.0_dp.and.maxval(abs(ray%p-before%p))<=0.0_dp.and. &
+      abs(ray%affine_lambda-before%affine_lambda)<=0.0_dp.and..not.ray%terminated,"failed RK4 leaves ray unchanged")
+
+    ! Isotropic coordinates cover two exterior sheets separated by the
+    ! degenerate throat. Both valid sheets remain usable.
+    schw%isotropic_coords=.true.
+    do i=1,3
+      x(1)=throat(i);call schw%eval(x,m,err)
+      print *, "Schwarzschild isotropic throat",x(1),err%code
+      call assert_true(suite,err%code==UMBRA_ERR_HORIZON_PENETRATED,"isotropic throat guard rejected")
+    end do
+    do i=1,2
+      x(1)=sheets(i);call schw%eval(x,m,err)
+      call assert_true(suite,err%ok(),"valid isotropic exterior sheet")
+      call assert_close_dp(suite,m%alpha,1.0_dp/3.0_dp,1.0e-13_dp,"reciprocal isotropic radii have equal lapse")
+    end do
+    x(1)=0.0_dp;call schw%eval(x,m,err)
+    call assert_true(suite,err%code==UMBRA_ERR_SINGULAR_METRIC,"nonpositive isotropic coordinate rejected")
+    x(1)=ieee_value(0.0_dp,ieee_quiet_nan);call schw%eval(x,m,err)
+    call assert_true(suite,err%code==UMBRA_ERR_SINGULAR_METRIC,"nonfinite coordinate rejected")
+  end subroutine test_schwarzschild_domain
 
   subroutine test_metric_derivative_scale(suite,schw)
     type(test_suite_t), intent(inout) :: suite
