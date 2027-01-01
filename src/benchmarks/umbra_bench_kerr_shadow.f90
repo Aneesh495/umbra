@@ -22,6 +22,7 @@ module umbra_bench_kerr_shadow
     integer(i4) :: step_limit=0
     real(dp) :: requested_step=0.0_dp
     integer(kind=8) :: accepted_steps=0
+    integer(kind=8) :: reduced_steps=0
   end type
 
   real(dp), parameter :: SCHWARZSCHILD_SHADOW_R = 5.196152422706632_dp ! 3 * sqrt(3)
@@ -210,7 +211,8 @@ contains
 
   !> Evaluates numerical ray-traced Kerr shadow vs analytic boundary
   !> Returns maximum absolute error and logical verification flag
-  subroutine verify_kerr_shadow_benchmark(spin, inclination_deg, camera_res, tol, max_error, passed, profile, step_size)
+  subroutine verify_kerr_shadow_benchmark(spin, inclination_deg, camera_res, tol, max_error, passed, &
+      profile, step_size, local_tolerance)
     real(dp), intent(in) :: spin
     real(dp), intent(in) :: inclination_deg
     integer(i4), intent(in) :: camera_res
@@ -218,7 +220,7 @@ contains
     real(dp), intent(out) :: max_error
     logical, intent(out) :: passed
     type(shadow_benchmark_profile_t), intent(out), optional :: profile
-    real(dp), intent(in), optional :: step_size
+    real(dp), intent(in), optional :: step_size, local_tolerance
 
     type(camera_t) :: camera
     type(kerr_bl_metric_t) :: metric

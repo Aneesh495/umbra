@@ -6,7 +6,7 @@ module test_geodesics
       shadow_benchmark_profile_t
   use umbra_kerr_bl, only: kerr_bl_metric_t
   use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4, geodesic_hamiltonian, &
-                                      geodesic_equations_of_motion
+                                      geodesic_equations_of_motion, integrate_geodesic_step_guarded
   use umbra_metric_base, only: metric_3p1_t, spacetime_metric_t
   use umbra_connection, only: compute_metric_derivatives
   use umbra_carter_constant, only: compute_carter_constant
@@ -113,7 +113,50 @@ contains
     call test_rotating_shadow_measurement(suite)
     call test_visible_shadow_curve(suite)
     call test_rotating_shadow_resolution(suite)
+    call test_local_radial_control(suite)
   end subroutine run_test_geodesics
+
+  subroutine test_local_radial_control(suite)
+    type(test_suite_t),intent(inout)::suite
+    type(kerr_bl_metric_t)::metric
+    type(ray_state_t)::ray,before
+    type(umbra_error_t)::err
+    type(shadow_benchmark_profile_t)::profile
+    real(dp)::accepted,expected_r,expected_pr,h,discrepancy
+    logical::passed
+    metric%mass=1.0_dp;metric%spin=0.0_dp
+    ray%x=[0.0_dp,4.0_dp,PI/2,0.0_dp]
+    ray%p=[-1.0_dp,-2.0_dp,0.0_dp,0.0_dp]
+    before=ray
+    ! For an inward radial Schwarzschild photon E=1, dr/dlambda=-1
+    ! and p_r=-1/(1-2/r). This oracle does not call the integrator.
+    call integrate_geodesic_step_guarded(metric,ray,1.0_dp,2.01_dp,200.0_dp,accepted,err,1.0e-8_dp)
+    expected_r=4.0_dp-accepted
+    expected_pr=-1.0_dp/(1.0_dp-2.0_dp/expected_r)
+    call geodesic_hamiltonian(metric,ray%x,ray%p,h)
+    write(*,'(A,ES22.14,A,ES22.14,A,ES22.14)') "controlled radial step=",accepted, &
+       " p_r error=",abs(ray%p(1)-expected_pr)," radial error=",abs(ray%x(1)-expected_r)
+    call assert_ok(suite,err,"local radial control succeeds")
+    call assert_true(suite,accepted>0.0_dp.and.accepted<1.0_dp, &
+        "local error budget reduces a large but exterior RK4 trial")
+    call assert_true(suite,abs(ray%x(1)-expected_r)<1.0e-6_dp.and. &
+        abs(ray%p(1)-expected_pr)<1.0e-6_dp.and.abs(h)<1.0e-6_dp, &
+        "controlled radial ray matches independent Schwarzschild null solution")
+    ray=before
+    call integrate_geodesic_step_guarded(metric,ray,1.0_dp,2.01_dp,200.0_dp,accepted,err,-1.0_dp)
+    call assert_true(suite,err%failed().and.accepted==0.0_dp.and. &
+        all(ray%x==before%x).and.all(ray%p==before%p).and.ray%affine_lambda==before%affine_lambda, &
+        "invalid local tolerance does not mutate ray")
+    ! Exercise the actual camera/trace path with opt-in local error control.
+    call verify_kerr_shadow_benchmark(0.5_dp,60.0_dp,8_i4,2.0_dp,discrepancy,passed, &
+        profile,local_tolerance=1.0e-4_dp)
+    write(*,'(A,I0,A,I0,A,ES22.14)') "controlled shadow reduced steps=",profile%reduced_steps, &
+        " accepted=",profile%accepted_steps," discrepancy=",discrepancy
+    call assert_true(suite,profile%captured+profile%escaped==64.and. &
+        profile%unresolved==0.and.profile%failed==0.and.profile%reduced_steps>0.and.passed, &
+        "optional local control classifies real shadow rays and records reductions")
+  end subroutine test_local_radial_control
+
 
 
   subroutine test_rotating_shadow_measurement(suite)

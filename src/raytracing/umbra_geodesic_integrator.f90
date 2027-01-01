@@ -177,12 +177,13 @@ contains
   ! Recover a usable exterior step when a fixed RK4 trial samples a
   ! forbidden coordinate region. All rejected trials are atomic. A failure
   ! is never a capture flag; only an accepted endpoint reaches the cutoff.
-  subroutine integrate_geodesic_step_guarded(metric, ray, requested, r_horizon, r_max, accepted, err)
+  subroutine integrate_geodesic_step_guarded(metric, ray, requested, r_horizon, r_max, accepted, err, local_tolerance)
     class(spacetime_metric_t), intent(in) :: metric
     type(ray_state_t), intent(inout) :: ray
     real(dp), intent(in) :: requested, r_horizon, r_max
     real(dp), intent(out) :: accepted
     type(umbra_error_t), intent(inout), optional :: err
+    real(dp), intent(in), optional :: local_tolerance
     type(umbra_error_t) :: status, first
     real(dp) :: trial
     integer(i4) :: attempt
