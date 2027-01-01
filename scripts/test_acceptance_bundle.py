@@ -19,8 +19,8 @@ class AcceptanceBundleTests(unittest.TestCase):
             metrics = {"sod_initial_mass": 1.0, "briowu_transverse_jump": 1.0,
                        "orszag_tang_initial_divergence": 0, "carter_drift": 0,
                        "shadow_discrepancy": 0}
-            outputs = [(0, "OVERALL RESULT: 196 tests (196 passed, 0 failed)\n"
-                           "OVERALL RESULT: 196 tests (195 passed, 1 failed)\n", "", 0),
+            outputs = [(0, "OVERALL RESULT: 202 tests (202 passed, 0 failed)\n"
+                           "OVERALL RESULT: 202 tests (201 passed, 1 failed)\n", "", 0),
                        (0, "".join(f"METRIC {key} {value}\n" for key, value in metrics.items()), "", 0)]
             with patch("run_acceptance.run_command", side_effect=outputs), \
                  patch.object(sys, "argv", ["run_acceptance.py", "--output", str(path)]), \
@@ -39,7 +39,7 @@ class AcceptanceBundleTests(unittest.TestCase):
                            "orszag_tang_initial_divergence": 0, "carter_drift": 0,
                            "shadow_discrepancy": 0}
                 metrics[field] = invalid
-                outputs = [(0, "OVERALL RESULT: 196 tests (196 passed, 0 failed)\n", "", 0),
+                outputs = [(0, "OVERALL RESULT: 202 tests (202 passed, 0 failed)\n", "", 0),
                            (0, "".join(f"METRIC {key} {value}\n"
                                        for key, value in metrics.items()), "", 0)]
                 with patch("run_acceptance.run_command", side_effect=outputs), \
@@ -57,7 +57,7 @@ class AcceptanceBundleTests(unittest.TestCase):
                            "orszag_tang_initial_divergence": 0, "carter_drift": 0,
                            "shadow_discrepancy": 0}
                 metrics[field] = -1
-                outputs = [(0, "OVERALL RESULT: 196 tests (196 passed, 0 failed)\n", "", 0),
+                outputs = [(0, "OVERALL RESULT: 202 tests (202 passed, 0 failed)\n", "", 0),
                            (0, "".join(f"METRIC {key} {value}\n"
                                        for key, value in metrics.items()), "", 0)]
                 with patch("run_acceptance.run_command", side_effect=outputs), \

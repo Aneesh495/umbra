@@ -5,7 +5,7 @@
 module umbra_connection
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: NDIM
-  use umbra_error, only: umbra_error_t, UMBRA_SUCCESS
+  use umbra_error, only: umbra_error_t, UMBRA_SUCCESS, umbra_forward_error
   use umbra_metric_base, only: spacetime_metric_t, metric_3p1_t
   implicit none
   private
@@ -28,6 +28,7 @@ contains
     real(dp), dimension(0:3) :: xp2, xp1, xm1, xm2
     type(metric_3p1_t) :: mp2, mp1, mm1, mm2
     integer(i4) :: lam, mu, nu
+    type(umbra_error_t) :: status
 
     dg = 0.0_dp
 
@@ -43,10 +44,30 @@ contains
       xm1(lam) = x(lam) - 1.0_dp * h
       xm2(lam) = x(lam) - 2.0_dp * h
 
-      call metric%eval(xp2, mp2, err)
-      call metric%eval(xp1, mp1, err)
-      call metric%eval(xm1, mm1, err)
-      call metric%eval(xm2, mm2, err)
+      call metric%eval(xp2, mp2, status)
+      if (status%failed()) then
+        dg = 0.0_dp
+        call umbra_forward_error(status, err)
+        return
+      end if
+      call metric%eval(xp1, mp1, status)
+      if (status%failed()) then
+        dg = 0.0_dp
+        call umbra_forward_error(status, err)
+        return
+      end if
+      call metric%eval(xm1, mm1, status)
+      if (status%failed()) then
+        dg = 0.0_dp
+        call umbra_forward_error(status, err)
+        return
+      end if
+      call metric%eval(xm2, mm2, status)
+      if (status%failed()) then
+        dg = 0.0_dp
+        call umbra_forward_error(status, err)
+        return
+      end if
 
       do nu = 0, 3
         do mu = 0, 3
@@ -70,11 +91,19 @@ contains
     real(dp), dimension(0:3, 0:3, 0:3) :: dg
     integer(i4) :: mu, alpha, beta, lambda
     real(dp) :: term
-
-    call metric%eval(x, m, err)
-    call compute_metric_derivatives(metric, x, dg, err)
+    type(umbra_error_t) :: status
 
     gamma_conn = 0.0_dp
+    call metric%eval(x, m, status)
+    if (status%failed()) then
+      call umbra_forward_error(status, err)
+      return
+    end if
+    call compute_metric_derivatives(metric, x, dg, status)
+    if (status%failed()) then
+      call umbra_forward_error(status, err)
+      return
+    end if
 
     do mu = 0, 3
       do alpha = 0, 3
