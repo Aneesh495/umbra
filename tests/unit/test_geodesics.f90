@@ -2,7 +2,8 @@
 module test_geodesics
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: PI
-  use umbra_bench_kerr_shadow, only: verify_kerr_shadow_benchmark, shadow_contour_discrepancy, kerr_shadow_boundary_analytic
+  use umbra_bench_kerr_shadow, only: verify_kerr_shadow_benchmark, shadow_contour_discrepancy, kerr_shadow_boundary_analytic, &
+      shadow_benchmark_profile_t
   use umbra_kerr_bl, only: kerr_bl_metric_t
   use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4, geodesic_hamiltonian, &
                                       geodesic_equations_of_motion
@@ -111,6 +112,7 @@ contains
     call test_metric_error_transaction(suite)
     call test_rotating_shadow_measurement(suite)
     call test_visible_shadow_curve(suite)
+    call test_rotating_shadow_resolution(suite)
   end subroutine run_test_geodesics
 
 
@@ -168,6 +170,48 @@ contains
     call assert_true(suite,passed.and.measured>0.0_dp.and.measured<=1.0_dp, &
         "rotating native ray contour satisfies measured one-pixel bound")
   end subroutine
+
+
+  subroutine test_rotating_shadow_resolution(suite)
+    type(test_suite_t), intent(inout) :: suite
+    type(shadow_benchmark_profile_t) :: profile
+    integer(i4), parameter :: resolutions(3)=[16_i4,32_i4,48_i4]
+    real(dp) :: discrepancy(3),mirror_error,pitch
+    integer(i4) :: captured32,escaped32
+    integer :: i,n
+    logical :: passed
+    do i=1,3
+      n=resolutions(i)
+      pitch=16.0_dp/real(n,dp)
+      call verify_kerr_shadow_benchmark(0.5_dp,60.0_dp,n,pitch,discrepancy(i),passed,profile)
+      write(*,'(A,I0,A,ES22.14,A,4(I0,1X),A,I0,A,I0,A,L1)') &
+        "rotating shadow resolution ",n," error=",discrepancy(i)," classified C/E/U/F=", &
+        profile%captured,profile%escaped,profile%unresolved,profile%failed," steps=",profile%accepted_steps, &
+        " budget=",profile%step_limit," passed=",passed
+      call assert_true(suite,profile%captured>0.and.profile%escaped>0.and. &
+          profile%captured+profile%escaped==n*n.and.profile%unresolved==0.and.profile%failed==0, &
+          "rotating resolution accounts for every native ray")
+      call assert_true(suite,profile%accepted_steps>n*n.and.profile%step_limit==6000, &
+          "rotating resolution reports actual integration work and step limit")
+      call assert_true(suite,passed.and.discrepancy(i)>0.0_dp.and.discrepancy(i)<=pitch, &
+          "rotating resolution meets one pixel pitch")
+      if(n==32)then
+        captured32=profile%captured;escaped32=profile%escaped
+      end if
+    end do
+    call assert_true(suite,discrepancy(3)<discrepancy(1), &
+        "refined rotating contour improves over coarse grid")
+    call verify_kerr_shadow_benchmark(-0.5_dp,60.0_dp,32_i4,0.5_dp,mirror_error,passed,profile)
+    write(*,'(A,ES22.14,A,4(I0,1X),A,L1)') "negative spin 32px error=",mirror_error, &
+        " classified C/E/U/F=",profile%captured,profile%escaped,profile%unresolved,profile%failed," passed=",passed
+    call assert_true(suite,passed.and.profile%captured==captured32.and.profile%escaped==escaped32.and. &
+        profile%unresolved==0.and.profile%failed==0,"spin reversal preserves ray-classification counts")
+    call assert_close_dp(suite,mirror_error,discrepancy(2),1.0e-8_dp, &
+        "spin reversal preserves discrete contour distance")
+    call verify_kerr_shadow_benchmark(0.5_dp,60.0_dp,2_i4,1.0_dp,mirror_error,passed,profile)
+    call assert_true(suite,.not.passed.and.profile%captured==0.and.profile%escaped==0.and. &
+        profile%accepted_steps==0.and.profile%step_limit==0,"invalid resolution has no measured ray work")
+  end subroutine test_rotating_shadow_resolution
 
   subroutine test_metric_error_transaction(suite)
     type(test_suite_t), intent(inout) :: suite

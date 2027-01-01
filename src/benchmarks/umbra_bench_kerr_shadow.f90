@@ -15,6 +15,13 @@ module umbra_bench_kerr_shadow
   public :: kerr_shadow_radius_schwarzschild
   public :: verify_kerr_shadow_benchmark
   public :: shadow_contour_discrepancy
+  public :: shadow_benchmark_profile_t
+
+  type :: shadow_benchmark_profile_t
+    integer(i4) :: captured=0, escaped=0, unresolved=0, failed=0
+    integer(i4) :: step_limit=0
+    integer(kind=8) :: accepted_steps=0
+  end type
 
   real(dp), parameter :: SCHWARZSCHILD_SHADOW_R = 5.196152422706632_dp ! 3 * sqrt(3)
 
@@ -202,13 +209,14 @@ contains
 
   !> Evaluates numerical ray-traced Kerr shadow vs analytic boundary
   !> Returns maximum absolute error and logical verification flag
-  subroutine verify_kerr_shadow_benchmark(spin, inclination_deg, camera_res, tol, max_error, passed)
+  subroutine verify_kerr_shadow_benchmark(spin, inclination_deg, camera_res, tol, max_error, passed, profile)
     real(dp), intent(in) :: spin
     real(dp), intent(in) :: inclination_deg
     integer(i4), intent(in) :: camera_res
     real(dp), intent(in) :: tol
     real(dp), intent(out) :: max_error
     logical, intent(out) :: passed
+    type(shadow_benchmark_profile_t), intent(out), optional :: profile
 
     type(camera_t) :: camera
     type(kerr_bl_metric_t) :: metric
@@ -218,6 +226,7 @@ contains
     real(dp) :: fov_m, d_obs_m, r_horiz, r_escape, d_lambda, accepted_step
     integer(i4) :: ix, iy, step_idx, max_steps
     max_error=huge(1.0_dp); passed=.false.
+    if(present(profile))profile=shadow_benchmark_profile_t()
     if(.not.ieee_is_finite(spin).or..not.ieee_is_finite(inclination_deg).or..not.ieee_is_finite(tol)) return
     if(abs(spin)>0.9999_dp.or.inclination_deg<=0.0_dp.or.inclination_deg>=180.0_dp.or.tol<0.0_dp) return
     if(camera_res<4.or.camera_res>512) return
@@ -232,16 +241,23 @@ contains
     ! Allow an escaping ray to travel from r=100 through periapsis to r=200.
     ! An unresolved ray is not evidence of either capture or escape.
     max_steps = 6000
+    if(present(profile))profile%step_limit=max_steps
 
     allocate(shadow_mask(camera_res, camera_res))
     shadow_mask = 0
 
     call camera%init(d_obs_m, inclination_deg, fov_m, camera_res, camera_res, err_status)
+    if(err_status%failed())then
+      if(present(profile))profile%failed=1
+      call camera%free()
+      return
+    end if
 
     do iy = 1, camera_res
       do ix = 1, camera_res
         call camera%spawn_ray(ix, iy, metric, ray, err_status)
         if (err_status%failed()) then
+          if(present(profile))profile%failed=profile%failed+1
           max_error=huge(1.0_dp); passed=.false.
           call camera%free()
           return
@@ -249,18 +265,24 @@ contains
         do step_idx = 1, max_steps
           call integrate_geodesic_step_guarded(metric, ray, d_lambda, r_horiz, r_escape, accepted_step, err_status)
           if (err_status%failed()) then
+            if(present(profile))profile%failed=profile%failed+1
             max_error=huge(1.0_dp); passed=.false.
             call camera%free()
             return
           end if
+          if(present(profile))profile%accepted_steps=profile%accepted_steps+1
           if (ray%terminated) exit
         end do
         if (.not.ray%terminated.or.(.not.ray%captured_by_horizon.and..not.ray%escaped_to_infinity)) then
+          if(present(profile))profile%unresolved=profile%unresolved+1
           call camera%free()
           return
         end if
         if (ray%captured_by_horizon) then
           shadow_mask(ix, iy) = 1
+          if(present(profile))profile%captured=profile%captured+1
+        else
+          if(present(profile))profile%escaped=profile%escaped+1
         end if
       end do
     end do

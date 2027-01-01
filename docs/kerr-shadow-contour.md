@@ -47,3 +47,12 @@ and should not be described as a certified continuum error.
 A native 16x16 rotating ray benchmark (spin 0.5, inclination 60 degrees)
 checks the actual discrepancy against one pixel pitch (1 M), not the
 previous hardcoded tenth-mass result.
+
+The native benchmark exposes an optional work profile: captured and escaped
+rays, first unresolved or failed ray, total accepted guarded steps and per-ray
+step limit. A completed contour has exactly resolution squared classified
+rays; on an early error the counts describe only work actually attempted.
+The native resolution sweep compares 16, 32 and 48 pixel grids at fixed
+spin 0.5 and inclination 60 degrees, plus a sign-reversed 32 pixel control.
+It tests one-pixel-pitch agreement and finer versus coarser discrepancy,
+not monotonicity at each resolution or arbitrary continuum accuracy.
