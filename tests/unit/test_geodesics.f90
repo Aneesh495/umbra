@@ -5,10 +5,10 @@ module test_geodesics
   use umbra_kerr_bl, only: kerr_bl_metric_t
   use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4, geodesic_hamiltonian, &
                                       geodesic_equations_of_motion
-  use umbra_metric_base, only: metric_3p1_t
+  use umbra_metric_base, only: metric_3p1_t, spacetime_metric_t
   use umbra_connection, only: compute_metric_derivatives
   use umbra_carter_constant, only: compute_carter_constant
-  use umbra_error, only: umbra_error_t
+  use umbra_error, only: umbra_error_t, UMBRA_ERR_SINGULAR_METRIC
   use umbra_polarimetry, only: stokes_vector_t, integrate_polarized_transfer_step
   use test_framework, only: test_suite_t, assert_true, assert_close_dp, assert_ok
   implicit none
@@ -16,7 +16,50 @@ module test_geodesics
 
   public :: run_test_geodesics
 
+  ! Deterministic flat geometry with a restricted radial domain. The packet
+  ! is initialized even on error so old tests expose the error propagation
+  ! defect without relying on uninitialized arithmetic.
+  type, extends(spacetime_metric_t) :: bounded_flat_metric_t
+    real(dp) :: lower=0.0_dp
+  contains
+    procedure :: eval => bounded_eval
+    procedure :: to_cartesian => bounded_cart
+  end type
+
 contains
+
+  subroutine bounded_eval(this,x,m,err)
+    class(bounded_flat_metric_t), intent(in) :: this
+    real(dp), dimension(0:3), intent(in) :: x
+    type(metric_3p1_t), intent(out) :: m
+    type(umbra_error_t), intent(inout), optional :: err
+    integer :: k
+    m%alpha=1.0_dp
+    m%beta_up=0.0_dp; m%beta_down=0.0_dp
+    m%gamma_down=0.0_dp; m%gamma_up=0.0_dp
+    m%g_down=0.0_dp; m%g_up=0.0_dp
+    m%g_down(0,0)=-1.0_dp; m%g_up(0,0)=-1.0_dp
+    do k=1,3
+      m%gamma_down(k,k)=1.0_dp; m%gamma_up(k,k)=1.0_dp
+      m%g_down(k,k)=1.0_dp; m%g_up(k,k)=1.0_dp
+    end do
+    m%det_gamma=1.0_dp; m%sqrt_det_gamma=1.0_dp; m%sqrt_det_g=1.0_dp
+    if (present(err)) then
+      if (x(1) < this%lower) then
+        call err%set(UMBRA_ERR_SINGULAR_METRIC,"outside bounded flat fixture","bounded_eval")
+      else
+        call err%clear()
+      end if
+    end if
+  end subroutine
+
+  pure subroutine bounded_cart(this,x,x_cart)
+    class(bounded_flat_metric_t), intent(in) :: this
+    real(dp), dimension(0:3), intent(in) :: x
+    real(dp), dimension(0:3), intent(out) :: x_cart
+    x_cart=x
+  end subroutine
+
 
   subroutine run_test_geodesics(suite)
     type(test_suite_t), intent(inout) :: suite
@@ -64,7 +107,34 @@ contains
     call assert_true(suite, ray%x(1) < 20.0_dp, "Null ray propagates inward toward black hole")
     call test_polarized_transfer(suite)
     call test_hamiltonian_contraction(suite)
+    call test_metric_error_transaction(suite)
   end subroutine run_test_geodesics
+
+
+  subroutine test_metric_error_transaction(suite)
+    type(test_suite_t), intent(inout) :: suite
+    type(bounded_flat_metric_t) :: metric
+    type(umbra_error_t) :: err
+    type(ray_state_t) :: ray,before
+    real(dp) :: x(0:3),p(0:3),dg(0:3,0:3,0:3),dx(0:3),dpm(0:3)
+    x=[0.0_dp,1.5e-5_dp,0.5_dp,0.1_dp]
+    p=[-1.0_dp,-1.0_dp,0.0_dp,0.0_dp]
+    call compute_metric_derivatives(metric,x,dg,err)
+    call assert_true(suite,err%code==UMBRA_ERR_SINGULAR_METRIC,"stencil preserves first failed metric sample")
+    call geodesic_equations_of_motion(metric,x,p,dx,dpm,err)
+    call assert_true(suite,err%code==UMBRA_ERR_SINGULAR_METRIC,"Hamiltonian RHS propagates failed stencil")
+    ray%x=[0.0_dp,0.1_dp,0.5_dp,0.1_dp]
+    ray%p=p;ray%affine_lambda=2.0_dp
+    before=ray
+    call integrate_geodesic_step_rk4(metric,ray,0.25_dp,-1.0_dp,10.0_dp,err)
+    call assert_true(suite,err%code==UMBRA_ERR_SINGULAR_METRIC,"failed intermediate RK4 stage reports reason")
+    call assert_true(suite,all(ray%x==before%x).and.all(ray%p==before%p).and. &
+        ray%affine_lambda==before%affine_lambda.and.(ray%terminated.eqv.before%terminated), &
+        "failed RK4 stage leaves original ray unchanged")
+    call integrate_geodesic_step_rk4(metric,ray,0.01_dp,-1.0_dp,10.0_dp,err)
+    call assert_ok(suite,err,"valid retry after failed stage")
+    call assert_close_dp(suite,ray%x(1),0.09_dp,1.0e-14_dp,"valid flat retry has exact radial step")
+  end subroutine
 
   subroutine test_polarized_transfer(suite)
     type(test_suite_t), intent(inout) :: suite
