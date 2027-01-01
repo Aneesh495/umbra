@@ -47,8 +47,17 @@ contains
   pure function stokes_m_pol(this) result(m_frac)
     class(stokes_vector_t), intent(in) :: this
     real(dp) :: m_frac
-    m_frac = sqrt(this%q**2 + this%u**2) / max(this%i, 1.0e-30_dp)
-    m_frac = min(max(m_frac, 0.0_dp), 1.0_dp)
+    ! The dimensionless polarization fraction is invariant under common
+    ! positive intensity scaling. Normalize before forming a norm so
+    ! very small/large Stokes components cannot under/overflow on squaring.
+    if (this%i <= 0.0_dp) then
+      m_frac = 0.0_dp
+    else if (abs(this%q) >= this%i .or. abs(this%u) >= this%i) then
+      ! Preserve clipping for out-of-cone values without overflowing Q/I.
+      m_frac = 1.0_dp
+    else
+      m_frac = min(hypot(this%q/this%i,this%u/this%i), 1.0_dp)
+    end if
   end function stokes_m_pol
 
   pure function stokes_chi(this) result(angle)

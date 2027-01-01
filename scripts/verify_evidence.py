@@ -91,9 +91,9 @@ def main():
 
     # NC-04: Unit Test Pass Rate
     unit_res = bundle.get("test_results", {}).get("unit_tests", {})
-    if (unit_res.get("total"), unit_res.get("passed"), unit_res.get("failed")) == (278, 278, 0):
+    if (unit_res.get("total"), unit_res.get("passed"), unit_res.get("failed")) == (286, 286, 0):
         passed_count += 1
-        print("  [PASS] NC-04: Unit test pass rate is 100% (278/278 assertions)")
+        print("  [PASS] NC-04: Unit test pass rate is 100% (286/286 assertions)")
     else:
         print("  [FAIL] NC-04: Incomplete unit test suite in evidence bundle")
 
