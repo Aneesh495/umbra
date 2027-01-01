@@ -3,7 +3,10 @@ module test_geodesics
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: PI
   use umbra_kerr_bl, only: kerr_bl_metric_t
-  use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4, geodesic_hamiltonian
+  use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4, geodesic_hamiltonian, &
+                                      geodesic_equations_of_motion
+  use umbra_metric_base, only: metric_3p1_t
+  use umbra_connection, only: compute_metric_derivatives
   use umbra_carter_constant, only: compute_carter_constant
   use umbra_error, only: umbra_error_t
   use umbra_polarimetry, only: stokes_vector_t, integrate_polarized_transfer_step
@@ -60,6 +63,7 @@ contains
     ! Test 2: Ray propagates inward toward black hole (r decreases initially)
     call assert_true(suite, ray%x(1) < 20.0_dp, "Null ray propagates inward toward black hole")
     call test_polarized_transfer(suite)
+    call test_hamiltonian_contraction(suite)
   end subroutine run_test_geodesics
 
   subroutine test_polarized_transfer(suite)
@@ -102,5 +106,96 @@ contains
     call assert_true(suite,err%failed(),"Negative scalar absorption rejected by this interface")
     call assert_true(suite,maxval(abs(s%to_array()-split%to_array())) <= tiny(1.0_dp),"Invalid step leaves state unchanged")
   end subroutine test_polarized_transfer
+
+  ! Independent literal inverse-metric derivative contraction.
+  subroutine literal_hamiltonian_rhs(metric,x,p,dx,dpdl)
+    type(kerr_bl_metric_t), intent(in) :: metric
+    real(dp), intent(in) :: x(0:3),p(0:3)
+    real(dp), intent(out) :: dx(0:3),dpdl(0:3)
+    type(metric_3p1_t) :: m
+    real(dp) :: dg(0:3,0:3,0:3), term
+    integer :: mu,a,b,r,s
+    call metric%eval(x,m)
+    call compute_metric_derivatives(metric,x,dg)
+    dx=matmul(m%g_up,p)
+    dpdl=0.0_dp
+    do mu=0,3
+      do a=0,3
+        do b=0,3
+          term=0.0_dp
+          do r=0,3
+            do s=0,3
+              term=term-m%g_up(a,r)*m%g_up(b,s)*dg(r,s,mu)
+            end do
+          end do
+          dpdl(mu)=dpdl(mu)-0.5_dp*term*p(a)*p(b)
+        end do
+      end do
+    end do
+  end subroutine literal_hamiltonian_rhs
+
+  subroutine test_hamiltonian_contraction(suite)
+    type(test_suite_t), intent(inout) :: suite
+    type(kerr_bl_metric_t) :: metric
+    real(dp) :: x(0:3),p(0:3),dx(0:3),dpdl(0:3),refx(0:3),refp(0:3)
+    real(dp) :: before,after,elapsed_ref(5),elapsed_native(5),sum_ref,sum_native,swap,f
+    integer :: j,k,round
+    metric%mass=1.0_dp
+    metric%spin=0.9_dp
+    do j=1,48
+      x=[0.0_dp,2.1_dp+0.4_dp*j,0.4_dp+0.03_dp*j,0.0_dp]
+      p=[-1.0_dp,-0.98_dp+0.02_dp*j,0.15_dp,3.5_dp]
+      call literal_hamiltonian_rhs(metric,x,p,refx,refp)
+      call geodesic_equations_of_motion(metric,x,p,dx,dpdl)
+      call assert_true(suite,maxval(abs(dx-refx)) < 1.0e-11_dp*max(1.0_dp,maxval(abs(refx))), &
+                       "Contravariant momentum agrees with literal matrix product")
+      call assert_true(suite,maxval(abs(dpdl-refp)) < 1.0e-11_dp*max(1.0_dp,maxval(abs(refp))), &
+                       "Covariant force agrees with literal inverse-metric derivative")
+    end do
+    ! Exact Schwarzschild radial null ray: f=1-2/r, p_t=-1, p_r=-1/f.
+    metric%spin=0.0_dp
+    f=1.0_dp-2.0_dp/10.0_dp
+    x=[0.0_dp,10.0_dp,PI/2.0_dp,0.0_dp]; p=[-1.0_dp,-1.0_dp/f,0.0_dp,0.0_dp]
+    call geodesic_equations_of_motion(metric,x,p,dx,dpdl)
+    call assert_close_dp(suite,dx(1),-1.0_dp,1.0e-12_dp,"Schwarzschild inward radial null velocity")
+    call assert_close_dp(suite,dpdl(1),-2.0_dp/(100.0_dp*f*f),1.0e-8_dp,"Schwarzschild covariant radial force")
+
+    ! Matched complete RHS timing, with identical variable states and checksums.
+    ! Timing is reported, not a flaky scheduling-dependent pass/fail assertion.
+    metric%spin=0.9_dp
+    do round=1,5
+      sum_ref=0.0_dp; sum_native=0.0_dp
+      call cpu_time(before)
+      do j=1,2000
+        x=[0.0_dp,3.0_dp+0.002_dp*j,0.8_dp,0.0_dp]
+        p=[-1.0_dp,-0.9_dp,0.2_dp,3.0_dp]
+        call literal_hamiltonian_rhs(metric,x,p,refx,refp)
+        sum_ref=sum_ref+sum(refx)+sum(refp)
+      end do
+      call cpu_time(after); elapsed_ref(round)=after-before
+      call cpu_time(before)
+      do j=1,2000
+        x=[0.0_dp,3.0_dp+0.002_dp*j,0.8_dp,0.0_dp]
+        p=[-1.0_dp,-0.9_dp,0.2_dp,3.0_dp]
+        call geodesic_equations_of_motion(metric,x,p,dx,dpdl)
+        sum_native=sum_native+sum(dx)+sum(dpdl)
+      end do
+      call cpu_time(after); elapsed_native(round)=after-before
+      call assert_true(suite,abs(sum_ref-sum_native)<1.0e-10_dp*max(1.0_dp,abs(sum_ref)), &
+                       "Matched full RHS workload checksum")
+    end do
+    do j=1,4
+      do k=j+1,5
+        if (elapsed_ref(k)<elapsed_ref(j)) then
+          swap=elapsed_ref(j); elapsed_ref(j)=elapsed_ref(k); elapsed_ref(k)=swap
+        end if
+        if (elapsed_native(k)<elapsed_native(j)) then
+          swap=elapsed_native(j); elapsed_native(j)=elapsed_native(k); elapsed_native(k)=swap
+        end if
+      end do
+    end do
+    write(*,'(A,F10.6,A,F10.6)') "Hamiltonian RHS median CPU seconds literal=",elapsed_ref(3), &
+                                  " native=",elapsed_native(3)
+  end subroutine test_hamiltonian_contraction
 
 end module test_geodesics

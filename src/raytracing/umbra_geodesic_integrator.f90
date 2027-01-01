@@ -58,8 +58,7 @@ contains
 
     type(metric_3p1_t) :: m
     real(dp), dimension(0:3, 0:3, 0:3) :: dg
-    integer(i4) :: mu, nu, alpha, beta, rho, sig
-    real(dp) :: dg_up
+    integer(i4) :: mu, nu, rho, sig
 
     call metric%eval(x, m, err)
     call compute_metric_derivatives(metric, x, dg, err)
@@ -72,18 +71,15 @@ contains
       end do
     end do
 
-    ! dp_mu / dlambda = -0.5 * (partial_mu g^{alpha beta}) p_alpha p_beta
+    ! Differentiate the inverse identity g^(-1) g = I:
+    ! -partial_mu g^{ab} p_a p_b = dx^rho dx^sig partial_mu g_{rho sig}.
+    ! Reuse the contravariant momentum already computed above instead of
+    ! materializing each inverse-metric derivative contraction.
     do mu = 0, 3
       dp_dlambda(mu) = 0.0_dp
-      do alpha = 0, 3
-        do beta = 0, 3
-          dg_up = 0.0_dp
-          do rho = 0, 3
-            do sig = 0, 3
-              dg_up = dg_up - m%g_up(alpha, rho) * m%g_up(beta, sig) * dg(rho, sig, mu)
-            end do
-          end do
-          dp_dlambda(mu) = dp_dlambda(mu) - 0.5_dp * dg_up * p(alpha) * p(beta)
+      do rho = 0, 3
+        do sig = 0, 3
+          dp_dlambda(mu) = dp_dlambda(mu) + 0.5_dp * dg(rho, sig, mu) * dx_dlambda(rho) * dx_dlambda(sig)
         end do
       end do
     end do
