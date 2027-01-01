@@ -40,6 +40,7 @@ module umbra_error
   public :: umbra_error_string
   public :: umbra_check_finite
   public :: umbra_assert
+  public :: umbra_forward_error
 
 contains
 
@@ -144,6 +145,18 @@ contains
     logical :: res
     res = ieee_is_finite(val)
   end function umbra_check_finite
+
+  ! Propagate the original failure code/location without letting a later
+  ! successful operation overwrite it. Callers omitting status fail closed.
+  subroutine umbra_forward_error(source, err)
+    type(umbra_error_t), intent(in) :: source
+    type(umbra_error_t), intent(inout), optional :: err
+    if (present(err)) then
+      err = source
+    else if (source%failed()) then
+      call umbra_assert(.false., trim(source%message))
+    end if
+  end subroutine umbra_forward_error
 
   subroutine umbra_assert(condition, message, err)
     logical, intent(in) :: condition

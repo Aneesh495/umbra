@@ -6,7 +6,7 @@ module umbra_geodesic_integrator
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: EPSILON_DP
   use umbra_error, only: umbra_error_t, UMBRA_SUCCESS, UMBRA_ERR_HORIZON_PENETRATED, &
-                         UMBRA_ERR_GEODESIC_STUCK
+                         UMBRA_ERR_GEODESIC_STUCK, umbra_forward_error
   use umbra_metric_base, only: spacetime_metric_t, metric_3p1_t
   use umbra_connection, only: compute_metric_derivatives
   implicit none
@@ -36,15 +36,21 @@ contains
 
     type(metric_3p1_t) :: m
     integer(i4) :: mu, nu
+    type(umbra_error_t) :: status
 
-    call metric%eval(x, m, err)
     h_val = 0.0_dp
+    call metric%eval(x, m, status)
+    if (status%failed()) then
+      call umbra_forward_error(status, err)
+      return
+    end if
 
     do nu = 0, 3
       do mu = 0, 3
         h_val = h_val + 0.5_dp * m%g_up(mu, nu) * p(mu) * p(nu)
       end do
     end do
+    if (present(err)) call err%clear()
   end subroutine geodesic_hamiltonian
 
   subroutine geodesic_equations_of_motion(metric, x, p, dx_dlambda, dp_dlambda, err)
@@ -59,9 +65,20 @@ contains
     type(metric_3p1_t) :: m
     real(dp), dimension(0:3, 0:3, 0:3) :: dg
     integer(i4) :: mu, nu, rho, sig
+    type(umbra_error_t) :: status
 
-    call metric%eval(x, m, err)
-    call compute_metric_derivatives(metric, x, dg, err)
+    dx_dlambda = 0.0_dp
+    dp_dlambda = 0.0_dp
+    call metric%eval(x, m, status)
+    if (status%failed()) then
+      call umbra_forward_error(status, err)
+      return
+    end if
+    call compute_metric_derivatives(metric, x, dg, status)
+    if (status%failed()) then
+      call umbra_forward_error(status, err)
+      return
+    end if
 
     ! dx^mu / dlambda = g^{mu nu} p_nu
     do mu = 0, 3
@@ -96,32 +113,52 @@ contains
 
     real(dp), dimension(0:3) :: k1_x, k1_p, k2_x, k2_p, k3_x, k3_p, k4_x, k4_p
     real(dp), dimension(0:3) :: x_stage, p_stage
+    type(umbra_error_t) :: status
 
     if (ray%terminated) return
 
     ! Stage 1
-    call geodesic_equations_of_motion(metric, ray%x, ray%p, k1_x, k1_p, err)
+    call geodesic_equations_of_motion(metric, ray%x, ray%p, k1_x, k1_p, status)
+    if (status%failed()) then
+      call umbra_forward_error(status, err)
+      return
+    end if
 
     ! Stage 2
     x_stage = ray%x + 0.5_dp * d_lambda * k1_x
     p_stage = ray%p + 0.5_dp * d_lambda * k1_p
-    call geodesic_equations_of_motion(metric, x_stage, p_stage, k2_x, k2_p, err)
+    call geodesic_equations_of_motion(metric, x_stage, p_stage, k2_x, k2_p, status)
+    if (status%failed()) then
+      call umbra_forward_error(status, err)
+      return
+    end if
 
     ! Stage 3
     x_stage = ray%x + 0.5_dp * d_lambda * k2_x
     p_stage = ray%p + 0.5_dp * d_lambda * k2_p
-    call geodesic_equations_of_motion(metric, x_stage, p_stage, k3_x, k3_p, err)
+    call geodesic_equations_of_motion(metric, x_stage, p_stage, k3_x, k3_p, status)
+    if (status%failed()) then
+      call umbra_forward_error(status, err)
+      return
+    end if
 
     ! Stage 4
     x_stage = ray%x + d_lambda * k3_x
     p_stage = ray%p + d_lambda * k3_p
-    call geodesic_equations_of_motion(metric, x_stage, p_stage, k4_x, k4_p, err)
+    call geodesic_equations_of_motion(metric, x_stage, p_stage, k4_x, k4_p, status)
+    if (status%failed()) then
+      call umbra_forward_error(status, err)
+      return
+    end if
 
     ! Solution update
     ray%x = ray%x + (d_lambda / 6.0_dp) * (k1_x + 2.0_dp * k2_x + 2.0_dp * k3_x + k4_x)
     ray%p = ray%p + (d_lambda / 6.0_dp) * (k1_p + 2.0_dp * k2_p + 2.0_dp * k3_p + k4_p)
     ray%affine_lambda = ray%affine_lambda + d_lambda
 
+    ! All four stages succeeded. Clear any incoming error even if this
+    ! successful step reaches a termination boundary.
+    if (present(err)) call err%clear()
     ! Check termination boundaries
     if (ray%x(1) <= r_horizon) then
       ray%terminated = .true.
@@ -135,7 +172,6 @@ contains
       return
     end if
 
-    if (present(err)) call err%clear()
   end subroutine integrate_geodesic_step_rk4
 
 end module umbra_geodesic_integrator
