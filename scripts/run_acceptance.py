@@ -57,7 +57,10 @@ def main():
     unit_total, unit_passed, unit_failed = map(int, unit_summaries[0])
     print(f"  Unit tests passed in {dur_u:.3f}s.")
     for line in out_u.splitlines():
-        if line.startswith("Hamiltonian RHS median CPU seconds "):
+        if line.startswith(("Hamiltonian RHS median CPU seconds ",
+                            "rotating shadow resolution ",
+                            "rotating fine-grid half-step error=",
+                            "negative spin 32px error=")):
             print("  " + line)
 
     # 2. Run Acceptance Tests
