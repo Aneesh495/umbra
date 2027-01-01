@@ -35,7 +35,7 @@ class BlackHoleRaytracer:
                 resolution,
                 mask
             )
-            if np.any(mask < 0):
+            if np.any((mask != 0) & (mask != 1)):
                 raise RuntimeError("native ray tracing failed before producing a complete mask")
             return mask
 
