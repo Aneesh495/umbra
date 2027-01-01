@@ -20,6 +20,7 @@ module umbra_bench_kerr_shadow
   type :: shadow_benchmark_profile_t
     integer(i4) :: captured=0, escaped=0, unresolved=0, failed=0
     integer(i4) :: step_limit=0
+    real(dp) :: requested_step=0.0_dp
     integer(kind=8) :: accepted_steps=0
   end type
 
@@ -209,7 +210,7 @@ contains
 
   !> Evaluates numerical ray-traced Kerr shadow vs analytic boundary
   !> Returns maximum absolute error and logical verification flag
-  subroutine verify_kerr_shadow_benchmark(spin, inclination_deg, camera_res, tol, max_error, passed, profile)
+  subroutine verify_kerr_shadow_benchmark(spin, inclination_deg, camera_res, tol, max_error, passed, profile, step_size)
     real(dp), intent(in) :: spin
     real(dp), intent(in) :: inclination_deg
     integer(i4), intent(in) :: camera_res
@@ -217,6 +218,7 @@ contains
     real(dp), intent(out) :: max_error
     logical, intent(out) :: passed
     type(shadow_benchmark_profile_t), intent(out), optional :: profile
+    real(dp), intent(in), optional :: step_size
 
     type(camera_t) :: camera
     type(kerr_bl_metric_t) :: metric
@@ -238,10 +240,16 @@ contains
     fov_m = 16.0_dp
     d_obs_m = 100.0_dp
     d_lambda = 0.1_dp
+    if(present(step_size))then
+      if(.not.ieee_is_finite(step_size).or.step_size<0.025_dp.or.step_size>0.1_dp)return
+      d_lambda=step_size
+    end if
     ! Allow an escaping ray to travel from r=100 through periapsis to r=200.
     ! An unresolved ray is not evidence of either capture or escape.
-    max_steps = 6000
-    if(present(profile))profile%step_limit=max_steps
+    max_steps = ceiling(600.0_dp/d_lambda,kind=i4)
+    if(present(profile))then
+      profile%step_limit=max_steps;profile%requested_step=d_lambda
+    end if
 
     allocate(shadow_mask(camera_res, camera_res))
     shadow_mask = 0

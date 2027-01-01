@@ -54,5 +54,11 @@ step limit. A completed contour has exactly resolution squared classified
 rays; on an early error the counts describe only work actually attempted.
 The native resolution sweep compares 16, 32 and 48 pixel grids at fixed
 spin 0.5 and inclination 60 degrees, plus a sign-reversed 32 pixel control.
-It tests one-pixel-pitch agreement and finer versus coarser discrepancy,
-not monotonicity at each resolution or arbitrary continuum accuracy.
+The default-step experiment falsified the fine-grid convergence hypothesis:
+16/32/48 discrepancies were approximately 0.551/0.340/0.718 M, with zero
+unresolved rays in all three grids. The 48-pixel case fails its unchanged
+0.333 M criterion; it is a negative control, not a certified measurement.
+A separate 48-pixel run halves the requested affine step to 0.05 and doubles
+the step count to preserve a 600 M requested budget; it reports actual
+classification and discrepancy against the same criterion. No monotonicity
+or arbitrary continuum accuracy is assumed.
