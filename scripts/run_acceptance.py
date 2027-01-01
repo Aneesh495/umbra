@@ -44,7 +44,7 @@ def main():
     print("============================================================")
 
     # 1. Run Unit Tests
-    print("[1/2] Running Unit Test Suite (91 deterministic assertions)...")
+    print("[1/2] Running Unit Test Suite (92 deterministic assertions)...")
     code_u, out_u, err_u, dur_u = run_command(["./bin/test_unit_runner"], root)
     if code_u != 0:
         print("ERROR: Unit tests failed!")
@@ -52,8 +52,8 @@ def main():
         print(err_u)
         sys.exit(1)
     unit_summaries = re.findall(r"^OVERALL RESULT: (\d+) tests \((\d+) passed, (\d+) failed\)$", out_u, re.MULTILINE)
-    if len(unit_summaries) != 1 or tuple(map(int, unit_summaries[0])) != (91, 91, 0):
-        sys.exit("Unit tests must report exactly one summary of all 91 expected assertions passing")
+    if len(unit_summaries) != 1 or tuple(map(int, unit_summaries[0])) != (92, 92, 0):
+        sys.exit("Unit tests must report exactly one summary of all 92 expected assertions passing")
     unit_total, unit_passed, unit_failed = map(int, unit_summaries[0])
     print(f"  Unit tests passed in {dur_u:.3f}s.")
 
