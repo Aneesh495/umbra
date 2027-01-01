@@ -23,8 +23,8 @@ contains
     real(dp), dimension(0:3, 0:3, 0:3), intent(out) :: dg
     type(umbra_error_t), intent(inout), optional :: err
 
-    real(dp), parameter :: h = 1.0e-5_dp
-    real(dp), parameter :: inv_12h = 1.0_dp / (12.0_dp * h)
+    real(dp), parameter :: h_floor = 1.0e-5_dp
+    real(dp) :: h, inv_12h
     real(dp), dimension(0:3) :: xp2, xp1, xm1, xm2
     type(metric_3p1_t) :: mp2, mp1, mm1, mm2
     integer(i4) :: lam, mu, nu
@@ -34,6 +34,11 @@ contains
 
     ! Perturb along spatial coordinates lambda = 1, 2, 3 (metrics are stationary: lambda=0 derivative is zero)
     do lam = 1, 3
+      ! A fixed absolute increment can collapse to the same floating-point
+      ! coordinate at large radius. Preserve the normal-scale stencil and
+      ! increase only when coordinate spacing becomes relevant.
+      h = max(h_floor, sqrt(epsilon(1.0_dp))*abs(x(lam)))
+      inv_12h = 1.0_dp/(12.0_dp*h)
       xp2 = x
       xp1 = x
       xm1 = x
@@ -71,8 +76,10 @@ contains
 
       do nu = 0, 3
         do mu = 0, 3
-          dg(mu, nu, lam) = (-mp2%g_down(mu, nu) + 8.0_dp * mp1%g_down(mu, nu) &
-                            - 8.0_dp * mm1%g_down(mu, nu) + mm2%g_down(mu, nu)) * inv_12h
+          ! Form opposite-side differences first. An invariant metric
+          ! component is then exactly zero, irrespective of its magnitude.
+          dg(mu, nu, lam) = (8.0_dp * (mp1%g_down(mu, nu)-mm1%g_down(mu, nu)) &
+                            - (mp2%g_down(mu, nu)-mm2%g_down(mu, nu))) * inv_12h
         end do
       end do
     end do
