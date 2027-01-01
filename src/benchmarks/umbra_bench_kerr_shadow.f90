@@ -1,7 +1,7 @@
 !> Kerr black hole shadow benchmark
 !> Compares numerical ray-traced shadow silhouettes against Bardeen (1973) analytic bounds
 module umbra_bench_kerr_shadow
-  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: PI
   use umbra_camera, only: camera_t
@@ -28,69 +28,110 @@ contains
 
   !> Computes Bardeen (1973) analytic celestial coordinates (alpha, beta) for Kerr shadow
   !> Given black hole spin parameter a (in [-1, 1]) and observer inclination theta_obs (radians)
-  subroutine kerr_shadow_boundary_analytic(a, theta_obs, n_points, alpha_coords, beta_plus, beta_minus)
-    real(dp), intent(in) :: a
-    real(dp), intent(in) :: theta_obs
+  pure subroutine critical_impact(a,theta,r,xi,beta2)
+    real(dp), intent(in) :: a,theta,r
+    real(dp), intent(out) :: xi,beta2
+    real(dp) :: delta,eta,cot
+    delta=r*r-2.0_dp*r+a*a
+    xi=((r*r-a*a)-r*delta)/(a*(r-1.0_dp))
+    eta=r**3*(4.0_dp*delta-r*(r-1.0_dp)**2)/(a*a*(r-1.0_dp)**2)
+    cot=cos(theta)/sin(theta)
+    beta2=eta+a*a*cos(theta)**2-xi*xi*cot*cot
+  end subroutine critical_impact
+
+  subroutine kerr_shadow_boundary_analytic(a,theta_obs,n_points,alpha_coords,beta_plus,beta_minus,valid)
+    real(dp), intent(in) :: a,theta_obs
     integer(i4), intent(in) :: n_points
-    real(dp), intent(out) :: alpha_coords(n_points)
-    real(dp), intent(out) :: beta_plus(n_points)
-    real(dp), intent(out) :: beta_minus(n_points)
+    real(dp), intent(out) :: alpha_coords(n_points),beta_plus(n_points),beta_minus(n_points)
+    logical, intent(out), optional :: valid
+    real(dp) :: r_min,r_max,lo,hi,mid,center,left,right,xi,xi_left,beta2,r,f,invalid
+    integer :: i,iter
 
-    real(dp) :: r_p_min, r_p_max, dr_p, r_p
-    real(dp) :: delta, xi, eta, term_beta, sin_th, cos_th, cot_th
-    real(dp) :: a_eff
-    integer(i4) :: i
-
-    ! Handle extreme spin limit smoothly
-    a_eff = max(min(a, 0.9999_dp), -0.9999_dp)
-
-    if (abs(a_eff) < 1.0e-7_dp) then
-      ! Schwarzschild limit: circular profile of radius 3*sqrt(3)
-      do i = 1, n_points
-        alpha_coords(i) = -SCHWARZSCHILD_SHADOW_R + (2.0_dp * SCHWARZSCHILD_SHADOW_R * real(i - 1, dp)) / real(n_points - 1, dp)
-        term_beta = SCHWARZSCHILD_SHADOW_R**2 - alpha_coords(i)**2
-        if (term_beta >= 0.0_dp) then
-          beta_plus(i) = sqrt(term_beta)
-          beta_minus(i) = -beta_plus(i)
-        else
-          beta_plus(i) = 0.0_dp
-          beta_minus(i) = 0.0_dp
-        end if
+    if(present(valid))valid=.false.
+    invalid=ieee_value(0.0_dp,ieee_quiet_nan)
+    alpha_coords=invalid;beta_plus=invalid;beta_minus=invalid
+    if(n_points<2.or..not.ieee_is_finite(a).or..not.ieee_is_finite(theta_obs))return
+    if(abs(a)>0.9999_dp.or.theta_obs<=0.0_dp.or.theta_obs>=PI)return
+    if(abs(a)<1.0e-7_dp)then
+      do i=1,n_points
+        f=real(i-1,dp)/real(n_points-1,dp)
+        alpha_coords(i)=-SCHWARZSCHILD_SHADOW_R*cos(PI*f)
+        beta_plus(i)=SCHWARZSCHILD_SHADOW_R*sin(PI*f)
+        beta_minus(i)=-beta_plus(i)
       end do
+      beta_plus(1)=0.0_dp;beta_plus(n_points)=0.0_dp
+      beta_minus(1)=0.0_dp;beta_minus(n_points)=0.0_dp
+      if(present(valid))valid=.true.
       return
     end if
+    if(abs(sin(theta_obs))<1.0e-8_dp)return
 
-    sin_th = sin(theta_obs)
-    cos_th = cos(theta_obs)
-    cot_th = cos_th / max(abs(sin_th), 1.0e-12_dp)
-    if (sin_th < 0.0_dp) cot_th = -cot_th
-
-    ! Equatorial photon orbit boundaries: r_p in [r1, r2]
-    r_p_min = 2.0_dp * (1.0_dp + cos(2.0_dp / 3.0_dp * acos(-abs(a_eff))))
-    r_p_max = 2.0_dp * (1.0_dp + cos(2.0_dp / 3.0_dp * acos(abs(a_eff))))
-
-    dr_p = (r_p_max - r_p_min) / real(n_points - 1, dp)
-
-    do i = 1, n_points
-      r_p = r_p_min + real(i - 1, dp) * dr_p
-      delta = r_p**2 - 2.0_dp * r_p + a_eff**2
-
-      ! Conserved orbital parameters xi and eta
-      xi = ( (r_p**2 - a_eff**2) - r_p * delta ) / ( a_eff * (r_p - 1.0_dp) )
-      eta = ( r_p**3 * (4.0_dp * delta - r_p * (r_p - 1.0_dp)**2) ) / ( a_eff**2 * (r_p - 1.0_dp)**2 )
-
-      ! Impact parameters on observer's sky
-      alpha_coords(i) = -xi / sin_th
-      term_beta = eta + a_eff**2 * cos_th**2 - xi**2 * cot_th**2
-
-      if (term_beta >= 0.0_dp) then
-        beta_plus(i) = sqrt(term_beta)
-        beta_minus(i) = -beta_plus(i)
+    ! Equatorial prograde/retrograde photon orbits bound the radii.
+    ! For an inclined observer only the subinterval with beta^2>=0
+    ! appears on screen. Locate an interior xi=0 orbit first, then
+    ! bracket the two visible endpoints; do not turn excluded samples
+    ! into beta=0 chords.
+    r_min=2.0_dp*(1.0_dp+cos(2.0_dp/3.0_dp*acos(-abs(a))))
+    r_max=2.0_dp*(1.0_dp+cos(2.0_dp/3.0_dp*acos(abs(a))))
+    call critical_impact(a,theta_obs,r_min,xi_left,beta2)
+    call critical_impact(a,theta_obs,r_max,xi,beta2)
+    if(.not.ieee_is_finite(xi_left).or..not.ieee_is_finite(xi).or.xi_left*xi>=0.0_dp)return
+    lo=r_min;hi=r_max
+    do iter=1,64
+      mid=0.5_dp*(lo+hi)
+      call critical_impact(a,theta_obs,mid,xi,beta2)
+      if(xi*xi_left>0.0_dp)then
+        lo=mid
       else
-        beta_plus(i) = 0.0_dp
-        beta_minus(i) = 0.0_dp
+        hi=mid
       end if
     end do
+    center=0.5_dp*(lo+hi)
+    call critical_impact(a,theta_obs,center,xi,beta2)
+    if(.not.ieee_is_finite(beta2).or.beta2<=0.0_dp)return
+
+    lo=r_min;hi=center
+    do iter=1,64
+      mid=0.5_dp*(lo+hi)
+      call critical_impact(a,theta_obs,mid,xi,beta2)
+      if(beta2<0.0_dp)then
+        lo=mid
+      else
+        hi=mid
+      end if
+    end do
+    left=hi
+    lo=center;hi=r_max
+    do iter=1,64
+      mid=0.5_dp*(lo+hi)
+      call critical_impact(a,theta_obs,mid,xi,beta2)
+      if(beta2>=0.0_dp)then
+        lo=mid
+      else
+        hi=mid
+      end if
+    end do
+    right=lo
+    if(right<=left)return
+
+    ! Cosine-spaced radii concentrate samples near both turning points
+    ! where beta is approximately proportional to the square root of
+    ! distance from the endpoint.
+    do i=1,n_points
+      f=0.5_dp*(1.0_dp-cos(PI*real(i-1,dp)/real(n_points-1,dp)))
+      r=left+(right-left)*f
+      call critical_impact(a,theta_obs,r,xi,beta2)
+      if(.not.ieee_is_finite(xi).or..not.ieee_is_finite(beta2).or.beta2<-1.0e-8_dp)then
+        alpha_coords=invalid;beta_plus=invalid;beta_minus=invalid
+        return
+      end if
+      alpha_coords(i)=-xi/sin(theta_obs)
+      beta_plus(i)=sqrt(max(0.0_dp,beta2))
+      beta_minus(i)=-beta_plus(i)
+    end do
+    beta_plus(1)=0.0_dp;beta_plus(n_points)=0.0_dp
+    beta_minus(1)=0.0_dp;beta_minus(n_points)=0.0_dp
+    if(present(valid))valid=.true.
   end subroutine kerr_shadow_boundary_analytic
 
   !> Symmetric discrete Hausdorff distance between adjacent-pixel crossing
@@ -103,6 +144,7 @@ contains
     real(dp), allocatable :: ac(:),bp(:),bm(:),cx(:),cy(:),ex(:),ey(:)
     real(dp) :: angle, d
     integer :: i,j,n,m,nx,ny,allocation_status
+    logical :: curve_valid
 
     error=huge(1.0_dp)
     nx=size(alpha); ny=size(beta)
@@ -139,12 +181,9 @@ contains
       end do
       m=2*n_curve
     else
-      call kerr_shadow_boundary_analytic(spin,theta,n_curve,ac,bp,bm)
+      call kerr_shadow_boundary_analytic(spin,theta,n_curve,ac,bp,bm,curve_valid)
+      if(.not.curve_valid)return
       do i=1,n_curve
-        ! The existing analytic routine represents invisible spherical
-        ! orbits by zero beta; exclude those instead of inventing a chord
-        ! across the observer's image plane.
-        if(bp(i)<=0.0_dp.or..not.ieee_is_finite(ac(i)).or..not.ieee_is_finite(bp(i))) cycle
         m=m+1; cx(m)=ac(i); cy(m)=bp(i)
         m=m+1; cx(m)=ac(i); cy(m)=bm(i)
       end do

@@ -14,11 +14,15 @@ the critical curve uses these same impact coordinates, with
 See [Perlick and Tsupko, Calculating black hole shadows (2022)](https://arxiv.org/abs/2105.07101).
 The comparison concerns the conserved-impact-plane shadow at the given
 inclination, not telescope angular size or an arbitrary local tetrad.
-Invisible spherical-orbit samples are excluded (the analytic routine
-encodes them with zero beta). Near-zero spin uses the circular limit.
-The existing analytic sampling clamps extreme spin to 0.9999; the
-benchmark rejects spins beyond that range instead of certifying the
-clamped model.
+The analytic routine first brackets the visible radial subinterval for
+which beta squared is nonnegative. An interior xi=0 orbit provides a
+positive witness; the two endpoints are bracketed by bisection. Cosine
+spacing concentrates radius samples near turning points where beta varies
+as a square root. Invisible orbits are not represented as zero-height
+points, and both genuine beta=0 endpoints are included. Near-zero spin
+uses the circular limit. The supported spin magnitude is at most 0.9999;
+nonzero-spin polar coordinate singularities and invalid samples return an
+explicit unavailable status, not a spurious curve.
 
 For each horizontal and vertical neighboring pixel-center pair whose
 capture states differ, take the midpoint of the segment as a discrete
@@ -34,3 +38,12 @@ controls must be reported with the result. The test uses analytic
 Schwarzschild mask sampling and a mismatched spinning reference as
 independent positive and negative controls. No constant tolerance is
 returned as though it were a measurement.
+
+The native tests check all interior samples of an inclined spin-0.7
+curve, two zero-height endpoints, mirrored lower arc and spin sign
+reversal. The numerical benchmark still measures a discrete discrepancy
+and should not be described as a certified continuum error.
+
+A native 16x16 rotating ray benchmark (spin 0.5, inclination 60 degrees)
+checks the actual discrepancy against one pixel pitch (1 M), not the
+previous hardcoded tenth-mass result.

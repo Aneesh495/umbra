@@ -151,18 +151,22 @@ contains
   subroutine test_visible_shadow_curve(suite)
     type(test_suite_t), intent(inout) :: suite
     real(dp) :: a(81),b(81),lower(81),am(81),bm(81),lm(81),measured
-    logical :: passed
-    call kerr_shadow_boundary_analytic(0.7_dp,PI/3,81_i4,a,b,lower)
+    logical :: passed,valid
+    call kerr_shadow_boundary_analytic(0.7_dp,PI/3,81_i4,a,b,lower,valid)
     call kerr_shadow_boundary_analytic(-0.7_dp,PI/3,81_i4,am,bm,lm)
     write(*,'(A,I0)') "inclined curve interior zero/negative samples=",count(b(2:80)<=0.0_dp)
-    call assert_true(suite,all(b(2:80)>0.0_dp), &
+    call assert_true(suite,valid.and.all(b(2:80)>0.0_dp), &
         "inclined visible curve excludes invisible photon orbits rather than zero chords")
     call assert_true(suite,abs(b(1))+abs(b(81))<1.0e-7_dp.and.maxval(abs(lower+b))<1.0e-12_dp, &
         "visible curve has two equatorial screen endpoints and mirrored lower arc")
     call assert_true(suite,maxval(abs(a+am))<1.0e-10_dp.and.maxval(abs(b-bm))<1.0e-10_dp, &
         "spin reversal mirrors the visible curve")
+    call kerr_shadow_boundary_analytic(0.7_dp,0.0_dp,81_i4,a,b,lower,valid)
+    call assert_true(suite,.not.valid,"unsupported polar coordinate singularity is not a valid curve")
     call verify_kerr_shadow_benchmark(0.5_dp,60.0_dp,16_i4,1.0_dp,measured,passed)
     write(*,'(A,ES22.14,A,L1)') "rotating 16px measured error=",measured," passed=",passed
+    call assert_true(suite,passed.and.measured>0.0_dp.and.measured<=1.0_dp, &
+        "rotating native ray contour satisfies measured one-pixel bound")
   end subroutine
 
   subroutine test_metric_error_transaction(suite)
