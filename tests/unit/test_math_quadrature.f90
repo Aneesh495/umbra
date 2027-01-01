@@ -24,6 +24,12 @@ contains
         1.0_dp-1.0e-12_dp, -1.0_dp+1.0e-8_dp, -1.0_dp+1.0e-10_dp, &
         -1.0_dp+1.0e-12_dp, 1.0_dp, -1.0_dp, 0.25_dp]
     real(dp) :: duplicate_nodes(3), duplicate_matrix(3,3)
+    real(dp), parameter :: reference20(10) = [ &
+      0.152753387130725850698_dp, 0.149172986472603746788_dp, &
+      0.142096109318382051329_dp, 0.131688638449176626898_dp, &
+      0.118194531961518417312_dp, 0.101930119817240435037_dp, &
+      0.083276741576704748725_dp, 0.062672048334109063570_dp, &
+      0.040601429800386941331_dp, 0.017614007139152118312_dp]
     logical :: exact_moments, valid_rules, clear_status
     type(umbra_error_t) :: err
 
@@ -99,6 +105,16 @@ contains
     end do
     call assert_true(suite, exact_moments .and. checked == 510, "all 510 independent polynomial moments")
     call assert_true(suite, valid_rules, "30 positive ordered symmetric quadrature rules")
+
+    ! NIST DLMF Table 3.5.3, positive half of the 20-point rule.
+    ! A weight sum alone conceals cancellation and stale Newton derivatives.
+    allocate(x_nodes(20), w_weights(20))
+    call gauss_legendre_nodes_weights(20_i4, x_nodes, w_weights, err)
+    max_deriv_error = maxval(abs(w_weights(11:20)-reference20)/reference20)
+    write(*,'(A,ES24.16)') "20-point table max relative weight error=", max_deriv_error
+    call assert_true(suite, err%ok() .and. max_deriv_error < 4.0e-14_dp, &
+      "20-point Gauss weights agree with independent NIST table")
+    deallocate(x_nodes,w_weights)
 
     allocate(x_nodes(4), w_weights(4))
     clear_status = .true.
