@@ -128,8 +128,8 @@ contains
     before=ray
     call integrate_geodesic_step_rk4(metric,ray,0.25_dp,-1.0_dp,10.0_dp,err)
     call assert_true(suite,err%code==UMBRA_ERR_SINGULAR_METRIC,"failed intermediate RK4 stage reports reason")
-    call assert_true(suite,all(ray%x==before%x).and.all(ray%p==before%p).and. &
-        ray%affine_lambda==before%affine_lambda.and.(ray%terminated.eqv.before%terminated), &
+    call assert_true(suite,maxval(abs(ray%x-before%x))<=0.0_dp.and.maxval(abs(ray%p-before%p))<=0.0_dp.and. &
+        abs(ray%affine_lambda-before%affine_lambda)<=0.0_dp.and.(ray%terminated.eqv.before%terminated), &
         "failed RK4 stage leaves original ray unchanged")
     call integrate_geodesic_step_rk4(metric,ray,0.01_dp,-1.0_dp,10.0_dp,err)
     call assert_ok(suite,err,"valid retry after failed stage")
