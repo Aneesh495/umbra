@@ -7,6 +7,8 @@ module test_spacetime_metric
   use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4, integrate_geodesic_step_guarded
   use umbra_radiative_transfer, only: render_black_hole_shadow
   use umbra_metric_base, only: metric_3p1_t
+  use umbra_connection, only: compute_metric_derivatives
+  use umbra_geodesic_integrator, only: geodesic_equations_of_motion, geodesic_hamiltonian
   use umbra_minkowski, only: minkowski_metric_t
   use umbra_schwarzschild, only: schwarzschild_metric_t
   use umbra_kerr_bl, only: kerr_bl_metric_t
@@ -62,7 +64,38 @@ contains
     call assert_true(suite, m%alpha > 0.0_dp, "Kerr-Schild horizon lapse > 0")
     call assert_true(suite, m%sqrt_det_gamma > 0.0_dp, "Kerr-Schild horizon sqrt_det_gamma > 0")
     call test_kerr_bl_domain(suite, kerr)
+    call test_metric_derivative_scale(suite,schw)
   end subroutine run_test_spacetime_metric
+
+  subroutine test_metric_derivative_scale(suite,schw)
+    type(test_suite_t), intent(inout) :: suite
+    type(schwarzschild_metric_t), intent(in) :: schw
+    type(umbra_error_t) :: err
+    real(dp) :: dg(0:3,0:3,0:3), x(0:3), p(0:3), dx(0:3), dpdt(0:3), h, r, f
+    real(dp), parameter :: radii(4)=[10.0_dp,1.0e6_dp,1.0e12_dp,1.0e16_dp]
+    integer :: i
+    do i=1,size(radii)
+      r=radii(i)
+      x=[0.0_dp,r,PI/3.0_dp,0.7_dp]
+      call compute_metric_derivatives(schw,x,dg,err)
+      print *, "Schwarzschild angular radius derivative",r,dg(2,2,1),2.0_dp*r, maxval(abs(dg(:,:,3)))
+      call assert_true(suite,err%ok(),"Schwarzschild exterior derivatives succeed")
+      call assert_close_dp(suite,dg(2,2,1)/(2.0_dp*r),1.0_dp,2.0e-7_dp,"angular radius derivative across scales")
+      call assert_close_dp(suite,maxval(abs(dg(:,:,3))),0.0_dp,0.0_dp,"axisymmetry has exactly zero phi derivative")
+    end do
+
+    ! Ingoing Schwarzschild radial null ray with E=1 and p_phi=0.
+    r=10.0_dp; f=1.0_dp-2.0_dp/r
+    x=[0.0_dp,r,PI/3.0_dp,0.7_dp]
+    p=[-1.0_dp,-1.0_dp/f,0.0_dp,0.0_dp]
+    call geodesic_hamiltonian(schw,x,p,h,err)
+    call assert_close_dp(suite,h,0.0_dp,1.0e-13_dp,"radial null initial Hamiltonian")
+    call geodesic_equations_of_motion(schw,x,p,dx,dpdt,err)
+    call assert_close_dp(suite,dx(1),-1.0_dp,1.0e-13_dp,"radial null coordinate velocity")
+    call assert_close_dp(suite,dpdt(1),-2.0_dp/(r*r*f*f),1.0e-8_dp,"radial null canonical force")
+    call assert_close_dp(suite,dpdt(0),0.0_dp,0.0_dp,"stationary Killing momentum")
+    call assert_close_dp(suite,dpdt(3),0.0_dp,0.0_dp,"axisymmetric Killing momentum")
+  end subroutine test_metric_derivative_scale
 
   subroutine test_kerr_bl_domain(suite, kerr)
     type(test_suite_t), intent(inout) :: suite
