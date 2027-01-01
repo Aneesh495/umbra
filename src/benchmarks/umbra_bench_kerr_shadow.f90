@@ -100,22 +100,23 @@ contains
     real(dp), intent(in) :: spin, theta, alpha(:), beta(:)
     integer(i4), intent(in) :: mask(:,:)
     integer(i4), parameter :: n_curve=4097
-    real(dp) :: ac(n_curve), bp(n_curve), bm(n_curve), cx(2*n_curve), cy(2*n_curve)
-    real(dp), allocatable :: ex(:),ey(:)
+    real(dp), allocatable :: ac(:),bp(:),bm(:),cx(:),cy(:),ex(:),ey(:)
     real(dp) :: angle, d
-    integer :: i,j,n,m,nx,ny
+    integer :: i,j,n,m,nx,ny,allocation_status
 
     error=huge(1.0_dp)
     nx=size(alpha); ny=size(beta)
-    if(nx<2.or.ny<2.or.size(mask,1)/=nx.or.size(mask,2)/=ny) return
+    if(nx<2.or.ny<2.or.nx>512.or.ny>512.or.size(mask,1)/=nx.or.size(mask,2)/=ny) return
     if (.not.ieee_is_finite(spin).or..not.ieee_is_finite(theta)) return
-    if (abs(spin)>=1.0_dp.or.theta<=0.0_dp.or.theta>=PI) return
+    if (abs(spin)>0.9999_dp.or.theta<=0.0_dp.or.theta>=PI) return
     if (.not.all(ieee_is_finite(alpha)).or..not.all(ieee_is_finite(beta))) return
     if (any(alpha(2:)<=alpha(:nx-1)).or.any(beta(2:)<=beta(:ny-1))) return
     if(any(mask/=0.and.mask/=1).or.all(mask==0).or.all(mask==1)) return
     if(any(mask(1,:)==1).or.any(mask(nx,:)==1).or.any(mask(:,1)==1).or.any(mask(:,ny)==1)) return
 
-    allocate(ex(2*nx*ny),ey(2*nx*ny))
+    allocate(ex(2*nx*ny),ey(2*nx*ny),ac(n_curve),bp(n_curve),bm(n_curve), &
+             cx(2*n_curve),cy(2*n_curve),stat=allocation_status)
+    if(allocation_status/=0) return
     n=0
     do j=1,ny
       do i=1,nx-1
@@ -179,7 +180,7 @@ contains
     integer(i4) :: ix, iy, step_idx, max_steps
     max_error=huge(1.0_dp); passed=.false.
     if(.not.ieee_is_finite(spin).or..not.ieee_is_finite(inclination_deg).or..not.ieee_is_finite(tol)) return
-    if(abs(spin)>=1.0_dp.or.inclination_deg<=0.0_dp.or.inclination_deg>=180.0_dp.or.tol<0.0_dp) return
+    if(abs(spin)>0.9999_dp.or.inclination_deg<=0.0_dp.or.inclination_deg>=180.0_dp.or.tol<0.0_dp) return
     if(camera_res<4.or.camera_res>512) return
 
     metric%mass = 1.0_dp

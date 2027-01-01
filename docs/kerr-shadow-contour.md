@@ -16,8 +16,9 @@ The comparison concerns the conserved-impact-plane shadow at the given
 inclination, not telescope angular size or an arbitrary local tetrad.
 Invisible spherical-orbit samples are excluded (the analytic routine
 encodes them with zero beta). Near-zero spin uses the circular limit.
-The existing analytic sampling clamps extreme spin to 0.9999, so
-near-extremal accuracy is not certified by this comparator.
+The existing analytic sampling clamps extreme spin to 0.9999; the
+benchmark rejects spins beyond that range instead of certifying the
+clamped model.
 
 For each horizontal and vertical neighboring pixel-center pair whose
 capture states differ, take the midpoint of the segment as a discrete
