@@ -6,7 +6,7 @@ program umbra_main
   use umbra_timer, only: umbra_timer_t
   use umbra_camera, only: camera_t
   use umbra_kerr_bl, only: kerr_bl_metric_t
-  use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4
+  use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_guarded
   use umbra_bench_kerr_shadow, only: kerr_shadow_boundary_analytic, kerr_shadow_radius_schwarzschild, &
                                      verify_kerr_shadow_benchmark
   use umbra_grid1d, only: grid1d_t
@@ -168,7 +168,7 @@ contains
     type(ray_state_t) :: ray
     type(umbra_error_t) :: err
     real(dp), allocatable :: intensity(:,:)
-    real(dp) :: r_horiz, r_escape, d_lam
+    real(dp) :: r_horiz, r_escape, d_lam, accepted_step
     integer(i4) :: ix, iy, step_idx, max_steps, captured_count
 
     ! Defaults
@@ -225,9 +225,17 @@ contains
 
     do iy = 1, res
       do ix = 1, res
-        call camera%spawn_ray(ix, iy, metric, ray)
+        call camera%spawn_ray(ix, iy, metric, ray, err)
+        if (err%failed()) then
+          call err%print()
+          error stop 1
+        end if
         do step_idx = 1, max_steps
-          call integrate_geodesic_step_rk4(metric, ray, d_lam, r_horiz, r_escape, err)
+          call integrate_geodesic_step_guarded(metric, ray, d_lam, r_horiz, r_escape, accepted_step, err)
+          if (err%failed()) then
+            call err%print()
+            error stop 1
+          end if
           if (ray%terminated) exit
         end do
         if (ray%captured_by_horizon) then
@@ -238,6 +246,10 @@ contains
     end do
 
     call write_ppm_image(trim(out_path), res, res, intensity, err)
+    if (err%failed()) then
+      call err%print()
+      error stop 1
+    end if
     call camera%free()
     deallocate(intensity)
 

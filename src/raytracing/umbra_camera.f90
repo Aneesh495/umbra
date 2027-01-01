@@ -5,7 +5,7 @@
 module umbra_camera
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: PI
-  use umbra_error, only: umbra_error_t, UMBRA_SUCCESS
+  use umbra_error, only: umbra_error_t, UMBRA_SUCCESS, umbra_forward_error
   use umbra_metric_base, only: spacetime_metric_t, metric_3p1_t
   use umbra_geodesic_integrator, only: ray_state_t
   implicit none
@@ -82,6 +82,7 @@ contains
     type(umbra_error_t), intent(inout), optional :: err
 
     type(metric_3p1_t) :: m
+    type(umbra_error_t) :: status
     real(dp) :: alpha_val, beta_val, sin_obs
     real(dp) :: pt, pphi, ptheta, pr_sq
 
@@ -99,7 +100,11 @@ contains
     ray%captured_by_horizon = .false.
     ray%escaped_to_infinity = .false.
 
-    call metric%eval(ray%x, m, err)
+    call metric%eval(ray%x, m, status)
+    if (status%failed()) then
+      call umbra_forward_error(status, err)
+      return
+    end if
 
     ! Standard impact parameter momentum components:
     ! E = -p_t = 1

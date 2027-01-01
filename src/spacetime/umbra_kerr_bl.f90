@@ -6,7 +6,7 @@ module umbra_kerr_bl
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: NDIM
   use umbra_error, only: umbra_error_t, UMBRA_SUCCESS, UMBRA_ERR_HORIZON_PENETRATED, &
-                         UMBRA_ERR_SINGULAR_METRIC
+                         UMBRA_ERR_SINGULAR_METRIC, umbra_forward_error
   use umbra_metric_base, only: spacetime_metric_t, metric_3p1_t, compute_adm_4metric
   implicit none
   private
@@ -63,6 +63,7 @@ contains
     real(dp) :: r, th, sin_th, cos_th, sin2_th
     real(dp) :: m_val, a_val, r_plus
     real(dp) :: sigma, delta, a_big
+    type(umbra_error_t) :: status
 
     m_val = this%mass
     a_val = this%spin
@@ -75,13 +76,19 @@ contains
     sin2_th = sin_th * sin_th
 
     if (r <= r_plus + 1.0e-5_dp) then
-      if (present(err)) call err%set(UMBRA_ERR_HORIZON_PENETRATED, &
-        "Point inside or touching outer event horizon in Boyer-Lindquist coordinates", "kerr_bl_eval")
+      call status%set(UMBRA_ERR_HORIZON_PENETRATED, &
+        "Point outside the exterior Boyer-Lindquist numerical domain", "kerr_bl_eval")
+      call umbra_forward_error(status, err)
+      return
     end if
 
     sigma = r * r + a_val * a_val * cos_th * cos_th
     delta = r * r - 2.0_dp * m_val * r + a_val * a_val
-    if (delta < 1.0e-14_dp) delta = 1.0e-14_dp
+    if (.not. (delta > 0.0_dp)) then
+      call status%set(UMBRA_ERR_SINGULAR_METRIC, "Nonpositive exterior Delta", "kerr_bl_eval")
+      call umbra_forward_error(status, err)
+      return
+    end if
 
     a_big = (r * r + a_val * a_val)**2 - a_val * a_val * delta * sin2_th
 

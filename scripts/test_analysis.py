@@ -109,6 +109,25 @@ class ShadowMaskTests(unittest.TestCase):
             self.assertEqual(pixels.shape, (4, 4))
             self.assertEqual(set(pixels.flat), {0, 1})
 
+    def test_failed_native_mask_is_not_published_as_a_binary_image(self):
+        from unittest.mock import patch
+        from umbra.raytracer import BlackHoleRaytracer
+
+        class NativeMask:
+            def __init__(self, value):
+                self.value = value
+
+            def umbra_c_render_shadow(self, spin, inc, fov, nx, ny, mask):
+                mask[:] = self.value
+
+        raytracer = BlackHoleRaytracer()
+        for invalid in (-1, 2):
+            with self.subTest(value=invalid), patch("umbra.raytracer.get_lib", return_value=NativeMask(invalid)):
+                with self.assertRaisesRegex(RuntimeError, "native ray tracing failed"):
+                    raytracer.render_shadow_mask(3)
+        with patch("umbra.raytracer.get_lib", return_value=NativeMask(1)):
+            np.testing.assert_array_equal(raytracer.render_shadow_mask(3), np.ones((3,3), dtype=np.int32))
+
 
 if __name__ == "__main__":
     unittest.main()

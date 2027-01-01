@@ -84,3 +84,30 @@ $$\alpha_{cel} = -\frac{\xi_c}{\sin\theta_o}$$
 $$\beta_{cel} = \pm \sqrt{\eta_c + a^2 \cos^2\theta_o - \xi_c^2 \cot^2\theta_o}$$
 
 In the Schwarzschild limit ($a \to 0$), the shadow is a perfect circle of radius $R_{shadow} = \sqrt{27} M \approx 5.196152 M$. For spinning black holes, the shadow is deformed asymmetrically and displaced along the horizontal axis due to frame dragging.
+
+## Exterior numerical domain and error propagation
+
+Boyer–Lindquist slices are singular at the outer Kerr horizon, whereas
+horizon-penetrating Kerr–Schild slices are regular there (see [Zhang et al.,
+arXiv:1208.3034, §VI](https://arxiv.org/abs/1208.3034)). The implemented
+Boyer–Lindquist evaluator is deliberately exterior-only:
+`r > r_plus + 1e-5` in the coordinate units used by the model. This is a
+numerical guard, not an invariant physical distance or a new event horizon.
+For an exterior metric the radial coefficient contains `Sigma / Delta`.
+Replacing a nonpositive `Delta` with a small positive number changes that
+metric rather than extending the chart.
+
+A failed evaluation does not provide a usable metric packet. Callers with
+a status receive the original error; callers without a status fail-stop.
+The same first-error contract applies to camera launch and each integration
+stage. The renderer accumulates into a separate intensity buffer and
+publishes it only after every pixel succeeds. A failed step is not proof of capture. The guarded high-level traversal retries
+only coordinate-domain failures with a halved step (at most 20 halvings),
+retains the raw RK4 error contract, and uses the accepted step in the transfer
+calculation. Capture is reported only when an accepted endpoint reaches the
+requested exterior cutoff. Other errors abort the image. The C mask ABI uses
+an all-negative sentinel on failure and the Python wrapper rejects it. No exact horizon crossing or production
+ray-tracing accuracy is claimed. The native tests use actual Kerr
+parameters, check guard points and a valid retry, exercise a crossing RK4
+stage, and require the previous intensity map and the failed ray state to
+remain intact.

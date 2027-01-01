@@ -2,6 +2,10 @@
 module test_spacetime_metric
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: PI
+  use umbra_error, only: umbra_error_t, UMBRA_ERR_HORIZON_PENETRATED
+  use umbra_camera, only: camera_t
+  use umbra_geodesic_integrator, only: ray_state_t, integrate_geodesic_step_rk4, integrate_geodesic_step_guarded
+  use umbra_radiative_transfer, only: render_black_hole_shadow
   use umbra_metric_base, only: metric_3p1_t
   use umbra_minkowski, only: minkowski_metric_t
   use umbra_schwarzschild, only: schwarzschild_metric_t
@@ -57,6 +61,78 @@ contains
     call ks%eval(x, m)
     call assert_true(suite, m%alpha > 0.0_dp, "Kerr-Schild horizon lapse > 0")
     call assert_true(suite, m%sqrt_det_gamma > 0.0_dp, "Kerr-Schild horizon sqrt_det_gamma > 0")
+    call test_kerr_bl_domain(suite, kerr)
   end subroutine run_test_spacetime_metric
+
+  subroutine test_kerr_bl_domain(suite, kerr)
+    type(test_suite_t), intent(inout) :: suite
+    type(kerr_bl_metric_t), intent(in) :: kerr
+    type(metric_3p1_t) :: m
+    type(umbra_error_t) :: err
+    type(camera_t) :: camera
+    type(ray_state_t) :: ray, before
+    real(dp) :: r_plus, offsets(3), x(0:3), accepted_step
+    integer(i4) :: i, outcome(3), spawn_outcome, render_outcome, rk_outcome
+    logical :: valid_metric, valid_spawn, unchanged, image_preserved, valid_render, recovered
+
+    r_plus = kerr%horizon_outer()
+    offsets = [-0.1_dp, 0.0_dp, 1.0e-5_dp]
+    do i=1,3
+      x = [0.0_dp, r_plus+offsets(i), 0.5_dp*PI, 0.0_dp]
+      call kerr%eval(x, m, err)
+      outcome(i) = err%code
+    end do
+    x(1) = r_plus + 0.02_dp
+    call kerr%eval(x, m, err)
+    valid_metric = err%ok() .and. m%alpha > 0.0_dp
+
+    call camera%init(r_plus-0.1_dp, 90.0_dp, 1.0_dp, 1_i4, 1_i4, err)
+    call camera%spawn_ray(1_i4, 1_i4, kerr, ray, err)
+    spawn_outcome = err%code
+    camera%intensity_map = 7.0_dp
+    call render_black_hole_shadow(camera, kerr, 2.3e11_dp, r_plus+0.01_dp, 20.0_dp, 0.001_dp, 1_i4, err)
+    render_outcome = err%code
+    image_preserved = maxval(abs(camera%intensity_map-7.0_dp)) <= 0.0_dp
+
+    call camera%init(r_plus+0.02_dp, 90.0_dp, 1.0_dp, 1_i4, 1_i4, err)
+    call camera%spawn_ray(1_i4, 1_i4, kerr, ray, err)
+    valid_spawn = err%ok() .and. ray%p(1) < 0.0_dp
+    before = ray
+    call integrate_geodesic_step_rk4(kerr, ray, 0.1_dp, r_plus+0.01_dp, 20.0_dp, err)
+    rk_outcome = err%code
+    unchanged = maxval(abs(ray%x-before%x)) <= 0.0_dp .and. maxval(abs(ray%p-before%p)) <= 0.0_dp .and. &
+                abs(ray%affine_lambda-before%affine_lambda) <= 0.0_dp .and. &
+                (ray%terminated .eqv. before%terminated)
+
+    ray=before
+    recovered=.true.
+    do i=1,100
+      call integrate_geodesic_step_guarded(kerr, ray, 0.1_dp, r_plus+0.01_dp, 20.0_dp, accepted_step, err)
+      if (err%failed() .or. accepted_step <= 0.0_dp .or. accepted_step > 0.1_dp) then
+        recovered=.false.
+        exit
+      end if
+      if (ray%terminated) exit
+    end do
+    recovered=recovered .and. ray%captured_by_horizon .and. ray%x(1) <= r_plus+0.01_dp
+
+    call camera%init(6.0_dp, 90.0_dp, 1.0_dp, 1_i4, 1_i4, err)
+    camera%intensity_map = -1.0_dp
+    call render_black_hole_shadow(camera, kerr, 2.3e11_dp, r_plus+0.01_dp, 20.0_dp, 0.001_dp, 1_i4, err)
+    valid_render = err%ok() .and. minval(camera%intensity_map) >= 0.0_dp
+    call camera%free()
+    print *, "BL domain outcomes: ", outcome, spawn_outcome, render_outcome, rk_outcome
+    print *, "BL error preservation and exterior controls: ", image_preserved, unchanged, valid_metric, valid_spawn, valid_render
+    call assert_true(suite, all(outcome == UMBRA_ERR_HORIZON_PENETRATED), "BL rejects interior, horizon and guard margin")
+    call assert_true(suite, valid_metric, "BL valid exterior evaluation clears previous error")
+    call assert_true(suite, spawn_outcome == UMBRA_ERR_HORIZON_PENETRATED, "camera preserves BL domain error")
+    call assert_true(suite, render_outcome == UMBRA_ERR_HORIZON_PENETRATED, "render preserves BL domain error")
+    call assert_true(suite, image_preserved, "failed render does not replace prior intensity map")
+    call assert_true(suite, valid_spawn, "valid exterior camera spawns inward ray")
+    call assert_true(suite, rk_outcome == UMBRA_ERR_HORIZON_PENETRATED, "real BL RK4 stage cannot cross domain")
+    call assert_true(suite, unchanged, "failed real BL RK4 stage does not mutate ray")
+    call assert_true(suite, valid_render, "valid exterior render replaces previous image")
+    call assert_true(suite, recovered, "bounded guarded retry reaches the requested exterior cutoff")
+  end subroutine test_kerr_bl_domain
 
 end module test_spacetime_metric
