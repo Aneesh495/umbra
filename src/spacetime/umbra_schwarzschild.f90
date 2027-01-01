@@ -3,10 +3,11 @@
 ! Description: Schwarzschild spacetime metric in standard and isotropic coordinates.
 
 module umbra_schwarzschild
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: NDIM
   use umbra_error, only: umbra_error_t, UMBRA_SUCCESS, UMBRA_ERR_HORIZON_PENETRATED, &
-                         UMBRA_ERR_SINGULAR_METRIC
+                         UMBRA_ERR_SINGULAR_METRIC, umbra_forward_error
   use umbra_metric_base, only: spacetime_metric_t, metric_3p1_t, compute_adm_4metric
   implicit none
   private
@@ -38,22 +39,40 @@ contains
     type(umbra_error_t), intent(inout), optional :: err
 
     real(dp) :: r, th, sin_th, f_r, psi, rh
+    type(umbra_error_t) :: status
 
+    r=x(1); th=x(2)
+    if (.not.all(ieee_is_finite(x)).or..not.ieee_is_finite(this%mass).or.this%mass<0.0_dp) then
+      call status%set(UMBRA_ERR_SINGULAR_METRIC,"Invalid Schwarzschild coordinate or mass","schwarzschild_eval")
+      call umbra_forward_error(status,err)
+      return
+    end if
     rh = this%horizon_radius()
+    if (.not.ieee_is_finite(rh).or.r<=0.0_dp) then
+      call status%set(UMBRA_ERR_SINGULAR_METRIC,"Invalid radial coordinate or horizon","schwarzschild_eval")
+      call umbra_forward_error(status,err)
+      return
+    end if
 
     if (.not. this%isotropic_coords) then
       ! Standard Schwarzschild coordinates (t, r, theta, phi)
-      r = x(1)
-      th = x(2)
       sin_th = max(abs(sin(th)), 1.0e-12_dp)
 
       if (r <= rh + 1.0e-6_dp) then
-        if (present(err)) call err%set(UMBRA_ERR_HORIZON_PENETRATED, &
-          "Point inside or at Schwarzschild horizon", "schwarzschild_eval")
+        call status%set(UMBRA_ERR_HORIZON_PENETRATED, &
+          "Point outside the exterior Schwarzschild numerical domain", "schwarzschild_eval")
+        call umbra_forward_error(status,err)
+        return
       end if
 
-      f_r = 1.0_dp - (2.0_dp * this%mass) / max(r, 1.0e-12_dp)
-      if (f_r <= 1.0e-14_dp) f_r = 1.0e-14_dp
+      ! Evaluate the exterior lapse without subtracting two nearly equal
+      ! unit-scale values or clipping an invalid point to a fake metric.
+      f_r = (r-rh)/r
+      if (.not.(f_r>0.0_dp)) then
+        call status%set(UMBRA_ERR_SINGULAR_METRIC,"Nonpositive exterior lapse squared","schwarzschild_eval")
+        call umbra_forward_error(status,err)
+        return
+      end if
 
       m%alpha = sqrt(f_r)
       m%beta_up = 0.0_dp
@@ -87,13 +106,16 @@ contains
 
     else
       ! Isotropic coordinates (t, r_bar, theta, phi)
-      r = max(x(1), 1.0e-12_dp)
-      th = x(2)
       sin_th = max(abs(sin(th)), 1.0e-12_dp)
-
-      psi = 1.0_dp + (0.5_dp * this%mass) / r
-      m%alpha = abs(1.0_dp - (0.5_dp * this%mass) / r) / psi
-      if (m%alpha < 1.0e-14_dp) m%alpha = 1.0e-14_dp
+      ! Isotropic r>0 has two exterior sheets. Reject the degenerate
+      ! throat and its numerical guard, not the entire lower sheet.
+      if (abs(r-rh)<=1.0e-6_dp) then
+        call status%set(UMBRA_ERR_HORIZON_PENETRATED,"Point in isotropic throat guard","schwarzschild_eval")
+        call umbra_forward_error(status,err)
+        return
+      end if
+      psi = 1.0_dp + rh/r
+      m%alpha = abs((r-rh)/r)/psi
 
       m%beta_up = 0.0_dp
       m%gamma_down = 0.0_dp
@@ -124,6 +146,13 @@ contains
       m%g_up(3,3) = m%gamma_up(3,3)
     end if
 
+    if (.not.ieee_is_finite(m%alpha).or..not.ieee_is_finite(m%det_gamma).or. &
+        .not.ieee_is_finite(m%sqrt_det_gamma).or..not.ieee_is_finite(m%sqrt_det_g).or. &
+        .not.all(ieee_is_finite(m%g_down)).or..not.all(ieee_is_finite(m%g_up))) then
+      call status%set(UMBRA_ERR_SINGULAR_METRIC,"Unrepresentable Schwarzschild metric","schwarzschild_eval")
+      call umbra_forward_error(status,err)
+      return
+    end if
     if (present(err)) call err%clear()
   end subroutine schwarzschild_eval
 
