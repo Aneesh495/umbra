@@ -28,11 +28,42 @@ contains
     real(dp), intent(out) :: j_v         ! Circular polarization emissivity
 
     real(dp) :: nu_c, x_nu, exp_factor, pol_deg
+    real(dp) :: log_x, root, log_fit, log_j, log_theta, log_sqrt_x
+    real(dp), parameter :: emission_coefficient=sqrt(2.0_dp)*PI*(SI_E**2)/(3.0_dp*SI_C)
 
     ! Critical synchrotron frequency: nu_c = (3 e B sin(theta_B) / 4 pi m_e c) * theta_e^2
     nu_c = (3.0_dp * SI_E * b_mag * max(sin_pitch, 1.0e-6_dp) / (4.0_dp * PI * SI_ME * SI_C)) * (theta_e * theta_e)
     nu_c = max(nu_c, 1.0e-10_dp)
 
+    ! Evaluate the finite positive fit in log space. In the thermal
+    ! tail the exponential can underflow well before the weighted
+    ! emissivity does; a large frequency ratio need not be representable
+    ! before its cube root and exponential are evaluated.
+    if (ieee_is_finite(ne).and.ieee_is_finite(nu).and.ieee_is_finite(nu_c).and. &
+        ieee_is_finite(theta_e).and.ieee_is_finite(b_mag).and.ieee_is_finite(sin_pitch).and. &
+        ne >= 0.0_dp.and.nu > 0.0_dp.and.nu_c > 0.0_dp) then
+      if (ne <= 0.0_dp) then
+        j_nu=0.0_dp; j_q=0.0_dp; j_v=0.0_dp
+        return
+      end if
+      log_x=log(nu)-log(nu_c)
+      root=exp(log_x/3.0_dp)
+      log_sqrt_x=log_x/2.0_dp
+      if (log_x < log(1.0e-3_dp)) then
+        log_fit=log(4.0505_dp)+0.166666666666667_dp*log_x
+      else
+        log_fit=2.0_dp*log(exp(log_sqrt_x)+2.0_dp**(11.0_dp/12.0_dp)*exp(log_x/6.0_dp))-root
+      end if
+      log_theta=2.0_dp*log(max(abs(theta_e),1.0e-6_dp))
+      log_j=log(emission_coefficient)+log(ne)+log(nu_c)+log_fit-log_theta
+      pol_deg=min(max(1.0_dp-1.3_dp/(root+1.8_dp),0.0_dp),0.75_dp)
+      j_nu=exp(log_j)
+      j_q=exp(log_j+log(pol_deg))
+      j_v=exp(log_j+log(0.02_dp)-log(max(theta_e,1.0e-4_dp))-max(log_sqrt_x,log(1.0e-4_dp)))
+      return
+    end if
+
+    ! Retain the original convention for nonpositive or nonfinite inputs.
     x_nu = nu / nu_c
 
     ! Fitting function for thermal synchrotron spectrum (Mahadevan et al. 1996)
