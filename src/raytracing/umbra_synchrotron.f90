@@ -72,7 +72,7 @@ contains
       alpha_nu = j_nu / max(b_nu, source_floor)
       return
     end if
-    if (nu == 0.0_dp) then
+    if (abs(nu) <= 0.0_dp) then
       alpha_nu = j_nu / source_floor
       return
     end if
@@ -86,7 +86,7 @@ contains
     if (power < exponent(source_floor).or. &
         (power == exponent(source_floor).and.mantissa < fraction(source_floor))) then
       alpha_nu=j_nu/source_floor
-    else if (j_nu == 0.0_dp) then
+    else if (abs(j_nu) <= 0.0_dp) then
       alpha_nu=j_nu
     else
       alpha_nu=scale(fraction(j_nu)/mantissa,exponent(j_nu)-power)
