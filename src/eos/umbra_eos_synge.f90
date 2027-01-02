@@ -41,7 +41,8 @@ contains
     ! (eps + 1 - 1.5 * theta)^2 = 2.25 * theta^2 + 1
     ! (eps + 1)^2 - 3 * (eps + 1) * theta = 1
     ! theta = [(eps + 1)^2 - 1] / [3 * (eps + 1)] = eps * (eps + 2) / [3 * (eps + 1)]
-    theta = eff_eps * (eff_eps + 2.0_dp) / (3.0_dp * (eff_eps + 1.0_dp)) + 0.0_dp * (this%gamma + p)
+    ! Divide first and keep the correction bounded even at the largest finite eps.
+    theta = (eff_eps / 3.0_dp) * (1.0_dp + 1.0_dp / (eff_eps + 1.0_dp))
     theta = max(theta, TEMPERATURE_FLOOR)
   end function synge_temperature
 
@@ -59,10 +60,17 @@ contains
   pure function synge_eps(this, rho, p) result(eps)
     class(synge_gas_eos_t), intent(in) :: this
     real(dp), intent(in) :: rho, p
-    real(dp) :: eps, theta
+    real(dp) :: eps, theta, a, root
 
     theta = max(p, PRESS_FLOOR) / max(rho, DHO_FLOOR)
-    eps = 1.5_dp * theta + sqrt(2.25_dp * theta * theta + 1.0_dp) - 1.0_dp + 0.0_dp * this%gamma
+    a = 1.5_dp * theta
+    root = hypot(a, 1.0_dp)
+    if (a < 1.0_dp) then
+      ! Rationalize sqrt(1+a*a)-1 to preserve the cold correction.
+      eps = a + a * (a / (root + 1.0_dp))
+    else
+      eps = (a + root) - 1.0_dp
+    end if
     eps = max(eps, 0.0_dp)
   end function synge_eps
 
@@ -73,7 +81,7 @@ contains
 
     theta = this%temperature(rho, eps, p)
     ! Mathews enthalpy: h = 2.5 * theta + sqrt(2.25 * theta^2 + 1)
-    h = 2.5_dp * theta + sqrt(2.25_dp * theta * theta + 1.0_dp)
+    h = 2.5_dp * theta + hypot(1.5_dp * theta, 1.0_dp)
   end function synge_enthalpy
 
   pure function synge_sound_speed_sq(this, rho, eps, p) result(cs2)
@@ -82,14 +90,17 @@ contains
     real(dp) :: cs2, theta, h_val, root_term, dh_dtheta
 
     theta = this%temperature(rho, eps, p)
-    root_term = sqrt(2.25_dp * theta * theta + 1.0_dp)
-    h_val = 2.5_dp * theta + root_term
-
-    ! Derivative dh/dtheta = 2.5 + 2.25 * theta / root_term
-    dh_dtheta = 2.5_dp + (2.25_dp * theta) / root_term
-
-    ! Sound speed cs2 = (theta / h) * [dh/dtheta / (dh/dtheta - 1)]
-    cs2 = (theta / h_val) * (dh_dtheta / (dh_dtheta - 1.0_dp))
+    ! For hot states divide the root and enthalpy by theta before evaluation.
+    if (theta >= 1.0_dp) then
+      root_term = hypot(1.5_dp, 1.0_dp / theta)
+      dh_dtheta = 2.5_dp + 2.25_dp / root_term
+      cs2 = (1.0_dp / (2.5_dp + root_term)) * (dh_dtheta / (dh_dtheta - 1.0_dp))
+    else
+      root_term = hypot(1.5_dp * theta, 1.0_dp)
+      h_val = 2.5_dp * theta + root_term
+      dh_dtheta = 2.5_dp + (2.25_dp * theta) / root_term
+      cs2 = (theta / h_val) * (dh_dtheta / (dh_dtheta - 1.0_dp))
+    end if
     cs2 = min(max(cs2, 1.0e-12_dp), 0.999999_dp)
   end function synge_sound_speed_sq
 
@@ -114,7 +125,7 @@ contains
     ! dtheta/deps = [ (2 eps + 2)*3*(eps + 1) - 3*(eps^2 + 2 eps) ] / [9 (eps + 1)^2]
     !             = [ 6 (eps + 1)^2 - 3 (eps^2 + 2 eps) ] / [9 (eps + 1)^2]
     !             = (3 eps^2 + 6 eps + 6) / [9 (eps + 1)^2] = (eps^2 + 2 eps + 2) / [3 (eps + 1)^2]
-    dtheta_deps = (eff_eps**2 + 2.0_dp * eff_eps + 2.0_dp) / (3.0_dp * (eff_eps + 1.0_dp)**2)
+    dtheta_deps = (1.0_dp + (1.0_dp / (eff_eps + 1.0_dp))**2) / 3.0_dp
     dp_deps = eff_rho * dtheta_deps + 0.0_dp * this%gamma
   end function synge_dpress_deps
 

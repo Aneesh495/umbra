@@ -1,6 +1,7 @@
 !> Unit tests for Equations of State (Ideal, Polytropic, Synge)
 module test_eos
   use umbra_kinds, only: dp, i4
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use umbra_eos_ideal, only: ideal_gas_eos_t, make_ideal_gas_eos
   use umbra_eos_polytropic, only: polytropic_eos_t, make_polytropic_eos
   use umbra_eos_synge, only: synge_gas_eos_t, make_synge_gas_eos
@@ -17,7 +18,8 @@ contains
     type(ideal_gas_eos_t) :: ideal
     type(polytropic_eos_t) :: poly
     type(synge_gas_eos_t) :: synge
-    real(dp) :: p, cs_sq, h
+    real(dp) :: p, cs_sq, h, hot, recovered, derivative, cold_expected
+    integer :: k
 
     ! Test 1: Ideal gas pressure p = (gamma - 1) * rho * eps
     ideal = make_ideal_gas_eos(1.4_dp)
@@ -38,6 +40,34 @@ contains
     synge = make_synge_gas_eos()
     h = synge%specific_enthalpy(1.0_dp, 1.0_dp, 1.0_dp)
     call assert_true(suite, h > 1.0_dp, "Synge specific enthalpy h > 1")
+
+    ! Analytic ultrarelativistic limit: theta/eps -> 1/3, h/eps -> 4/3,
+    ! cs^2 -> 1/3, and (dP/deps)/rho -> 1/3.
+    do k = 1, 2
+      hot = 1.0e200_dp
+      if (k == 2) hot = 1.0e308_dp
+      p = synge%pressure(1.0_dp, hot)
+      recovered = synge%specific_internal_energy(1.0_dp, p)
+      h = synge%specific_enthalpy(1.0_dp, hot, p)
+      cs_sq = synge%sound_speed_sq(1.0_dp, hot, p)
+      derivative = synge%dpress_deps(1.0_dp, hot)
+      call assert_true(suite, ieee_is_finite(p) .and. abs(p / (hot / 3.0_dp) - 1.0_dp) < 1.0e-12_dp, &
+                       "Synge ultra-hot pressure remains representable")
+      call assert_true(suite, ieee_is_finite(recovered) .and. abs(recovered / hot - 1.0_dp) < 1.0e-12_dp, &
+                       "Synge ultra-hot pressure-energy inversion")
+      call assert_true(suite, ieee_is_finite(h) .and. abs(h / (hot * (4.0_dp / 3.0_dp)) - 1.0_dp) < 1.0e-12_dp, &
+                       "Synge ultra-hot enthalpy")
+      call assert_true(suite, ieee_is_finite(cs_sq) .and. abs(cs_sq - 1.0_dp / 3.0_dp) < 1.0e-12_dp, &
+                       "Synge ultra-hot sound speed limit")
+      call assert_true(suite, ieee_is_finite(derivative) .and. abs(derivative - 1.0_dp / 3.0_dp) < 1.0e-12_dp, &
+                       "Synge ultra-hot pressure derivative limit")
+    end do
+    ! The direct pressure-to-energy path accepts an effective theta below
+    ! the inverse temperature floor. Rationalize sqrt(1+a^2)-1.
+    cold_expected = 1.5e-14_dp + 0.5_dp * (1.5e-14_dp)**2
+    recovered = synge%specific_internal_energy(1.0e4_dp, 1.0e-10_dp)
+    call assert_true(suite, abs(recovered / cold_expected - 1.0_dp) < 1.0e-12_dp, &
+                     "Synge cold pressure-energy inversion preserves small energy")
   end subroutine run_test_eos
 
 end module test_eos

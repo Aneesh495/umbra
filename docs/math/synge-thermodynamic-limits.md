@@ -1,0 +1,5 @@
+# Finite-scale evaluation of the Mathews equation of state
+
+For nonnegative energy e and dimensionless temperature t, the approximation gives e=1.5t+hypot(1.5t,1)-1.  Its inverse is t=(e/3)(1+1/(e+1)); its derivative is (1+1/(e+1)^2)/3. These forms avoid squaring e. At low t, rationalizing the difference of the root and one preserves the small positive energy. At high t the sound-speed expression divides both the root and enthalpy by t before forming their ratios. This preserves the ultra-relativistic limit c_s^2=1/3 without overflowing the intermediate root.
+
+Tests compare finite outputs to the analytic hot limits at energies 1e200 and 1e308, and compare the cold pressure inversion to its small-temperature expansion. The existing pressure, density and temperature floors remain intentional; direct pressure-to-energy inversion below the temperature floor is not an exact round trip. This is an arithmetic correction to the existing approximation, not a new EOS or a guarantee against genuinely unrepresentable physical products.
