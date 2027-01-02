@@ -143,7 +143,7 @@ $(TARGET_NEGATIVE): $(CORE_SRCS) $(NEGATIVE_TEST_SRCS) | dirs
 	$(FC) $(FFLAGS) $(CORE_SRCS) $(NEGATIVE_TEST_SRCS) -o $(TARGET_NEGATIVE)
 
 unit: $(TARGET_UNIT)
-	@echo "=== Running unit test suite (297 assertions) ==="
+	@echo "=== Running unit test suite (303 assertions) ==="
 	@./$(TARGET_UNIT)
 
 acceptance: $(TARGET_ACCEPTANCE)

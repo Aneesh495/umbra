@@ -73,12 +73,28 @@ contains
     complex(dp), intent(in) :: rate
     real(dp), intent(in) :: h
     complex(dp) :: factor, z
+    real(dp) :: x, y, trans, real_delta, sine_half
     z = rate * h
     if (abs(z) < 1.0e-4_dp) then
       factor = h * (1.0_dp + z * (0.5_dp + z * (1.0_dp/6.0_dp + &
                  z * (1.0_dp/24.0_dp + z/120.0_dp))))
     else
-      factor = (exp(z) - 1.0_dp) / rate
+      x = real(z,kind=dp)
+      y = aimag(z)
+      trans = exp(x)
+      ! exp(x+i*y)-1 = expm1(x) - 2*exp(x)*sin(y/2)^2
+      !                  + i*exp(x)*sin(y).
+      ! Near a nonzero full turn, 1-cos(y) can round to zero even
+      ! though the integrated polarized source is representable.
+      if (abs(x) < 1.0e-4_dp) then
+        real_delta = x * (1.0_dp + x * (0.5_dp + x * (1.0_dp/6.0_dp + &
+                     x * (1.0_dp/24.0_dp + x/120.0_dp))))
+      else
+        real_delta = trans - 1.0_dp
+      end if
+      sine_half = sin(0.5_dp*y)
+      factor = cmplx(real_delta - 2.0_dp*trans*sine_half*sine_half, &
+                     trans*sin(y),kind=dp) / rate
     end if
   end function step_integral
 

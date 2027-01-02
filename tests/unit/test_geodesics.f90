@@ -109,6 +109,7 @@ contains
     call assert_true(suite, ray%x(1) < 20.0_dp, "Null ray propagates inward toward black hole")
     call test_polarized_transfer(suite)
     call test_polarization_fraction_scale(suite)
+    call test_faraday_near_full_turn(suite)
     call test_hamiltonian_contraction(suite)
     call test_metric_error_transaction(suite)
     call test_rotating_shadow_measurement(suite)
@@ -343,6 +344,41 @@ contains
     call assert_true(suite,err%failed(),"Negative scalar absorption rejected by this interface")
     call assert_true(suite,maxval(abs(s%to_array()-split%to_array())) <= tiny(1.0_dp),"Invalid step leaves state unchanged")
   end subroutine test_polarized_transfer
+
+
+  subroutine test_faraday_near_full_turn(suite)
+    type(test_suite_t), intent(inout) :: suite
+    type(stokes_vector_t) :: s
+    type(umbra_error_t) :: err
+    real(dp) :: angle, expected_q, expected_u, alpha, real_n, imag_n
+    real(dp), parameter :: offsets(2)=[1.0e-8_dp,1.0e-12_dp]
+    integer :: k, direction
+    ! Analytic pure rotation: near a full turn the sine remains representable
+    ! and 1-cos(angle)=2*sin(angle/2)^2, even when cos(angle) rounds to one.
+    do direction=-1,1,2
+      do k=1,size(offsets)
+        angle=real(direction,dp)*(2.0_dp*PI+offsets(k))
+        expected_q=sin(angle)/angle
+        expected_u=2.0_dp*sin(angle/2.0_dp)**2/angle
+        s=stokes_vector_t(0.0_dp,0.0_dp,0.0_dp,0.0_dp)
+        call integrate_polarized_transfer_step(s,0.0_dp,1.0_dp,0.0_dp,0.0_dp,0.0_dp,angle,1.0_dp,err)
+        call assert_true(suite,.not.err%failed().and.abs(s%q/expected_q-1.0_dp)<1.0e-10_dp.and. &
+          abs(s%u/expected_u-1.0_dp)<1.0e-10_dp,"Faraday near-full-turn source retains both components")
+      end do
+      ! At alpha=1e-18, exp(-alpha)-1 equals -alpha to much better
+      ! than double precision; the weak absorption contribution is not zero.
+      angle=real(direction,dp)*(2.0_dp*PI+offsets(1))
+      alpha=1.0e-18_dp
+      real_n=-alpha-2.0_dp*sin(angle/2.0_dp)**2
+      imag_n=sin(angle)
+      expected_q=(-alpha*real_n+angle*imag_n)/(alpha**2+angle**2)
+      expected_u=(-alpha*imag_n-angle*real_n)/(alpha**2+angle**2)
+      s=stokes_vector_t(0.0_dp,0.0_dp,0.0_dp,0.0_dp)
+      call integrate_polarized_transfer_step(s,0.0_dp,1.0_dp,0.0_dp,0.0_dp,alpha,angle,1.0_dp,err)
+      call assert_true(suite,.not.err%failed().and.abs(s%q/expected_q-1.0_dp)<1.0e-10_dp.and. &
+        abs(s%u/expected_u-1.0_dp)<1.0e-10_dp,"Weak absorption near a Faraday turn retains source")
+    end do
+  end subroutine test_faraday_near_full_turn
 
   subroutine test_polarization_fraction_scale(suite)
     type(test_suite_t), intent(inout) :: suite
