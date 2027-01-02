@@ -1,8 +1,9 @@
 !> Unit tests for Kerr null geodesic integration and Carter constant invariant
 module test_geodesics
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use umbra_kinds, only: dp, i4
-  use umbra_constants, only: PI, SI_ME
-  use umbra_synchrotron, only: compute_synchrotron_absorptivity
+  use umbra_constants, only: PI, SI_ME, SI_E, SI_C
+  use umbra_synchrotron, only: compute_synchrotron_absorptivity, compute_synchrotron_emissivity
   use umbra_bench_kerr_shadow, only: verify_kerr_shadow_benchmark, shadow_contour_discrepancy, kerr_shadow_boundary_analytic, &
       shadow_benchmark_profile_t
   use umbra_kerr_bl, only: kerr_bl_metric_t
@@ -112,6 +113,7 @@ contains
     call test_polarization_fraction_scale(suite)
     call test_faraday_near_full_turn(suite)
     call test_absorption_exponent_range(suite)
+    call test_emission_tail_range(suite)
     call test_hamiltonian_contraction(suite)
     call test_metric_error_transaction(suite)
     call test_rotating_shadow_measurement(suite)
@@ -528,5 +530,35 @@ contains
     call compute_synchrotron_absorptivity(1.0_dp,nu,0.0_dp,alpha)
     call assert_true(suite,abs(alpha/expected-1.0_dp)<1.0e-13_dp,"Electron temperature floor")
   end subroutine test_absorption_exponent_range
+
+
+  subroutine test_emission_tail_range(suite)
+    type(test_suite_t), intent(inout) :: suite
+    real(dp), parameter :: roots(4)=[700.0_dp,750.0_dp,760.0_dp,800.0_dp]
+    real(dp) :: nc, ne, r, polynomial, expected, j, q, v, v_ref
+    integer :: k
+    nc=(3.0_dp*SI_E)/(4.0_dp*PI*SI_ME*SI_C)
+    ne=1.0e300_dp
+    ! With a fixed controlled critical frequency, r^3 is the exact
+    ! analytic ratio. The prefactor can compensate exp(-r) underflow.
+    do k=1,size(roots)
+      r=roots(k)
+      polynomial=r*sqrt(r)+2.0_dp**(11.0_dp/12.0_dp)*sqrt(r)
+      expected=exp(log(sqrt(2.0_dp)*PI*SI_E**2/(3.0_dp*SI_C))+log(ne)+log(nc)+2.0_dp*log(polynomial)-r)
+      v_ref=(0.02_dp*expected)/(r*sqrt(r))
+      call compute_synchrotron_emissivity(ne,1.0_dp,1.0_dp,nc*r**3,1.0_dp,j,q,v)
+      write(*,'(A,F8.2,A,ES22.14,A,ES22.14)') "Emission tail r=",r," actual=",j," expected=",expected
+      call assert_true(suite,j>0.0_dp.and.abs(j/expected-1.0_dp)<3.0e-10_dp.and. &
+                       abs(q/(0.75_dp*expected)-1.0_dp)<3.0e-10_dp.and.abs(v/v_ref-1.0_dp)<3.0e-10_dp, &
+                       "Representable thermal Stokes tail with underflowing exponential")
+    end do
+    call compute_synchrotron_emissivity(ne,0.0_dp,1.0_dp,huge(1.0_dp),1.0_dp,j,q,v)
+    call assert_true(suite,ieee_is_finite(j).and.ieee_is_finite(q).and.ieee_is_finite(v).and. &
+                     abs(j)<=0.0_dp.and.abs(q)<=0.0_dp.and.abs(v)<=0.0_dp,"Finite zero Stokes tail when frequency ratio overflows")
+    ne=1.0e8_dp
+    expected=(sqrt(2.0_dp)*PI*SI_E**2*ne*nc/(3.0_dp*SI_C))*4.0505_dp*(1.0e-4_dp**0.166666666666667_dp)
+    call compute_synchrotron_emissivity(ne,1.0_dp,1.0_dp,nc*1.0e-4_dp,1.0_dp,j,q,v)
+    call assert_true(suite,abs(j/expected-1.0_dp)<1.0e-12_dp,"Ordinary low-frequency fit normalization")
+  end subroutine test_emission_tail_range
 
 end module test_geodesics
