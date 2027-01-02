@@ -3,6 +3,7 @@
 ! Description: Thermal relativistic synchrotron emissivity and self-absorption coefficients.
 
 module umbra_synchrotron
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use umbra_kinds, only: dp, i4
   use umbra_constants, only: PI, SI_E, SI_ME, SI_C, SI_KB
   use umbra_error, only: umbra_error_t, UMBRA_SUCCESS
@@ -58,14 +59,38 @@ contains
     real(dp), intent(in) :: j_nu, nu, theta_e
     real(dp), intent(out) :: alpha_nu
 
-    real(dp) :: b_nu, t_e
+    real(dp), parameter :: source_floor=1.0e-30_dp
+    real(dp), parameter :: coefficient=2.0_dp*SI_ME
+    real(dp) :: b_nu, t_e, mantissa
+    integer :: power
 
-    ! Rayleigh-Jeans limit: B_nu(T) = 2 nu^2 kB Te / c^2 = 2 nu^2 m_e theta_e
+    ! Rayleigh-Jeans limit: B_nu(T) = 2 nu^2 kB Te / c^2 = 2 nu^2 m_e theta_e.
     t_e = max(theta_e, 1.0e-6_dp)
-    b_nu = (2.0_dp * (nu**2) * SI_ME * (SI_C**2) * t_e) / (SI_C**2)
-    b_nu = max(b_nu, 1.0e-30_dp)
+    if (.not.ieee_is_finite(nu).or..not.ieee_is_finite(theta_e).or..not.ieee_is_finite(j_nu)) then
+      ! Retain the existing nonfinite-input arithmetic convention.
+      b_nu = (2.0_dp * (nu**2) * SI_ME * (SI_C**2) * t_e) / (SI_C**2)
+      alpha_nu = j_nu / max(b_nu, source_floor)
+      return
+    end if
+    if (nu == 0.0_dp) then
+      alpha_nu = j_nu / source_floor
+      return
+    end if
 
-    alpha_nu = j_nu / b_nu
+    ! Keep the source-function exponent separate until the final ratio.
+    ! This also covers a source function outside the representable range
+    ! whose quotient with a finite emissivity is representable.
+    mantissa=fraction(coefficient)*fraction(nu)**2*fraction(t_e)
+    power=exponent(coefficient)+2*exponent(nu)+exponent(t_e)+exponent(mantissa)
+    mantissa=fraction(mantissa)
+    if (power < exponent(source_floor).or. &
+        (power == exponent(source_floor).and.mantissa < fraction(source_floor))) then
+      alpha_nu=j_nu/source_floor
+    else if (j_nu == 0.0_dp) then
+      alpha_nu=j_nu
+    else
+      alpha_nu=scale(fraction(j_nu)/mantissa,exponent(j_nu)-power)
+    end if
   end subroutine compute_synchrotron_absorptivity
 
 end module umbra_synchrotron
