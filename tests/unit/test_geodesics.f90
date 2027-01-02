@@ -1,7 +1,8 @@
 !> Unit tests for Kerr null geodesic integration and Carter constant invariant
 module test_geodesics
   use umbra_kinds, only: dp, i4
-  use umbra_constants, only: PI
+  use umbra_constants, only: PI, SI_ME
+  use umbra_synchrotron, only: compute_synchrotron_absorptivity
   use umbra_bench_kerr_shadow, only: verify_kerr_shadow_benchmark, shadow_contour_discrepancy, kerr_shadow_boundary_analytic, &
       shadow_benchmark_profile_t
   use umbra_kerr_bl, only: kerr_bl_metric_t
@@ -110,6 +111,7 @@ contains
     call test_polarized_transfer(suite)
     call test_polarization_fraction_scale(suite)
     call test_faraday_near_full_turn(suite)
+    call test_absorption_exponent_range(suite)
     call test_hamiltonian_contraction(suite)
     call test_metric_error_transaction(suite)
     call test_rotating_shadow_measurement(suite)
@@ -492,5 +494,39 @@ contains
     write(*,'(A,F10.6,A,F10.6)') "Hamiltonian RHS median CPU seconds literal=",elapsed_ref(3), &
                                   " native=",elapsed_native(3)
   end subroutine test_hamiltonian_contraction
+
+
+  subroutine test_absorption_exponent_range(suite)
+    type(test_suite_t), intent(inout) :: suite
+    real(dp) :: nu, theta, j, alpha, expected
+    real(dp), parameter :: frequencies(3)=[1.0e150_dp,1.0e155_dp,1.0e160_dp]
+    integer :: k
+    j=1.0e300_dp
+    do k=1,size(frequencies)
+      nu=frequencies(k)
+      expected=j/(((2.0_dp*SI_ME)*nu)*nu)
+      call compute_synchrotron_absorptivity(j,nu,1.0_dp,alpha)
+      write(*,'(A,ES22.14,A,ES22.14,A,ES22.14)') "Absorption nu=",nu," actual=",alpha," expected=",expected
+      call assert_true(suite,alpha>0.0_dp.and.abs(alpha/expected-1.0_dp)<1.0e-13_dp, &
+                       "Finite high-frequency absorption ratio")
+    end do
+    ! The denominator itself is larger than huge(), but the ratio is finite.
+    theta=1.0e200_dp; nu=1.0e100_dp
+    expected=((j/((2.0_dp*SI_ME)*theta))/nu)/nu
+    call compute_synchrotron_absorptivity(j,nu,theta,alpha)
+    call assert_true(suite,alpha>0.0_dp.and.abs(alpha/expected-1.0_dp)<1.0e-13_dp, &
+                     "Finite quotient with unrepresentable source function")
+    call compute_synchrotron_absorptivity(1.0e-30_dp,1.0e-200_dp,1.0_dp,alpha)
+    call assert_close_dp(suite,alpha,1.0_dp,1.0e-14_dp,"Low-frequency source-function floor")
+    call compute_synchrotron_absorptivity(0.0_dp,1.0e160_dp,1.0_dp,alpha)
+    call assert_close_dp(suite,alpha,0.0_dp,0.0_dp,"Zero emissivity remains zero")
+    nu=1.0e10_dp
+    expected=1.0_dp/(((2.0_dp*SI_ME)*nu)*nu)
+    call compute_synchrotron_absorptivity(1.0_dp,nu,1.0_dp,alpha)
+    call assert_true(suite,abs(alpha/expected-1.0_dp)<1.0e-13_dp,"Ordinary absorption normalization")
+    expected=1.0_dp/(((2.0_dp*SI_ME*1.0e-6_dp)*nu)*nu)
+    call compute_synchrotron_absorptivity(1.0_dp,nu,0.0_dp,alpha)
+    call assert_true(suite,abs(alpha/expected-1.0_dp)<1.0e-13_dp,"Electron temperature floor")
+  end subroutine test_absorption_exponent_range
 
 end module test_geodesics
