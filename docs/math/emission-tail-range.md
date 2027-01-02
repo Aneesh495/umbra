@@ -1,0 +1,7 @@
+# Thermal synchrotron emission exponent range
+
+Write the existing spectral ratio as x=ν/νc and r=x^(1/3). The high-frequency fit is [sqrt(x)+2^(11/12)x^(1/6)]² exp(-r). Even with finite inputs, evaluating exp(-r) before multiplying a large finite emissivity prefactor discards a representable final Stokes intensity. The direct ratio can also overflow before r, producing indeterminate polarization arithmetic.
+
+For finite positive frequency and nonnegative density with a finite positive critical frequency, evaluate log(x)=log(ν)-log(νc), then r=exp(log(x)/3). Form the fit and prefactor in log space, preserving the existing low-frequency branch and temperature floor, then exponentiate each final Stokes intensity. The polarization fraction is algebraically 1-1.3/(r+1.8), clipped to the same interval. The circular component retains the existing denominator floors. Zero density remains zero. The original nonfinite/nonpositive conventions and critical-frequency model are not otherwise changed.
+
+The native controls independently construct x=r³ at r=700,750,760,800 with finite density, calculate the analytic weighted result, and test all three intensity components. They also check a finite frequency ratio that overflows binary64 and ordinary low-frequency normalization. These are numerical range tests, not evidence of the physical validity of the fitting function at extreme frequencies or densities. The routine has constant work and storage per cell; no general correctly rounded or new physics claim is made.
